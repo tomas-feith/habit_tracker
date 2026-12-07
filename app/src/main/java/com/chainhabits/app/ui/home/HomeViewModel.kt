@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.chainhabits.app.HabitApplication
+import com.chainhabits.app.data.CollapsedSections
 import com.chainhabits.app.data.HabitRepository
 import com.chainhabits.app.domain.Cell
 import com.chainhabits.app.domain.Habit
@@ -76,7 +77,12 @@ data class HomeUiState(
     val rows: List<HabitRowState> = emptyList(),
     val today: LocalDate = LocalDate.now(),
     val loaded: Boolean = false,
+    /** The groups the user has folded away. */
+    val collapsed: Set<HomeSection> = emptySet(),
 ) {
+    /** [rows] split into Daily and Weekly, each in the user's order. */
+    val sections: List<SectionState> get() = groupIntoSections(rows, collapsed)
+
     /**
      * Habits one miss away from a broken chain. Drives the never-miss-twice banner.
      *
@@ -108,6 +114,7 @@ data class HomeUiState(
 
 class HomeViewModel(
     private val repository: HabitRepository,
+    private val collapsedSections: CollapsedSections,
 ) : ViewModel() {
     /** Bumped on resume so the app rolls over correctly if left open past midnight. */
     private val today = MutableStateFlow(LocalDate.now())
@@ -133,8 +140,11 @@ class HomeViewModel(
                     .map { it to day }
             },
             orderOverride,
-        ) { (pairs, day), order ->
-            buildState(pairs, day, order)
+            collapsedSections.collapsed.map { keys ->
+                keys.mapNotNullTo(mutableSetOf()) { HomeSection.fromKey(it) }
+            },
+        ) { (pairs, day), order, collapsed ->
+            buildState(pairs, day, order).copy(collapsed = collapsed)
         }.stateIn(
             viewModelScope,
             SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
@@ -225,18 +235,29 @@ class HomeViewModel(
         )
     }
 
-    /** Moves the dragged habit to the position currently held by [toKey]. */
+    fun setSectionCollapsed(
+        section: HomeSection,
+        collapsed: Boolean,
+    ) = viewModelScope.launch {
+        collapsedSections.setCollapsed(section.key, collapsed)
+    }
+
+    /**
+     * Moves the dragged habit to the position currently held by [toKey].
+     *
+     * Returns whether it moved, because the drag uses the answer to decide whether the row
+     * under the finger has changed places. See [moveWithinSection] for what is refused.
+     */
     fun moveHabit(
         fromKey: Long,
         toKey: Long,
-    ) {
-        val current = orderOverride.value ?: uiState.value.rows.map { it.habit.id }
-        val from = current.indexOf(fromKey)
-        val to = current.indexOf(toKey)
-        if (from < 0 || to < 0 || from == to) return
-
-        orderOverride.value =
-            current.toMutableList().apply { add(to, removeAt(from)) }
+    ): Boolean {
+        val rows = uiState.value.rows
+        val current = orderOverride.value ?: rows.map { it.habit.id }
+        val sections = rows.associate { it.habit.id to HomeSection.of(it.habit) }
+        val moved = moveWithinSection(current, fromKey, toKey, sections::get) ?: return false
+        orderOverride.value = moved
+        return true
     }
 
     /** Writes the dragged order to the database once the gesture finishes. */
@@ -255,7 +276,7 @@ class HomeViewModel(
                     val app =
                         this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY]
                             as HabitApplication
-                    HomeViewModel(app.repository)
+                    HomeViewModel(app.repository, app.homeLayout)
                 }
             }
     }

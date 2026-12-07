@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -32,6 +33,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.PauseCircleOutline
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.WarningAmber
@@ -63,6 +65,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -70,7 +73,9 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -83,6 +88,7 @@ import com.chainhabits.app.domain.Polarity
 import com.chainhabits.app.domain.Strictness
 import com.chainhabits.app.ui.components.MosaicStrip
 import com.chainhabits.app.ui.components.QuotaPips
+import com.chainhabits.app.ui.components.ReorderState
 import com.chainhabits.app.ui.components.rememberReorderState
 import com.chainhabits.app.ui.components.reorderableItem
 import com.chainhabits.app.ui.theme.MosaicTheme
@@ -150,37 +156,11 @@ fun HomeScreen(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = {
-                    Text("Today", style = MaterialTheme.typography.headlineLarge)
-                },
-                actions = {
-                    IconButton(onClick = onOpenBackup) {
-                        Icon(Icons.Default.Settings, contentDescription = "Backup")
-                    }
-                    if (state.rows.isNotEmpty()) {
-                        // Opens the picker rather than pausing everything outright. Going
-                        // away rarely suspends *all* of it - the gym stops, the reading
-                        // doesn't - and an all-or-nothing switch made the honest answer
-                        // (pause four of six, and say why) the slowest one available.
-                        IconButton(onClick = { pickingPauses = true }) {
-                            Icon(
-                                Icons.Default.PauseCircleOutline,
-                                contentDescription = "Pause habits",
-                            )
-                        }
-                    }
-                    Text(
-                        text = state.today.format(dateFormat),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(end = 20.dp),
-                    )
-                },
-                colors =
-                    TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.background,
-                    ),
+            HomeTopBar(
+                state = state,
+                dateFormat = dateFormat,
+                onOpenBackup = onOpenBackup,
+                onPickPauses = { pickingPauses = true },
             )
         },
         floatingActionButton = {
@@ -196,34 +176,171 @@ fun HomeScreen(
             return@Scaffold
         }
 
-        LazyColumn(
-            state = listState,
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .padding(padding),
-            contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 96.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            val atRisk = state.atRisk
-            if (atRisk.isNotEmpty()) {
-                item(key = "at-risk") { NeverMissTwiceBanner(atRisk) }
-            }
+        HabitList(
+            state = state,
+            listState = listState,
+            reorder = reorder,
+            celebrating = celebrating,
+            viewModel = viewModel,
+            onOpenHabit = onOpenHabit,
+            modifier = Modifier.padding(padding),
+        )
+    }
+}
 
-            items(state.rows, key = { it.habit.id }) { row ->
-                HabitCard(
-                    row = row,
-                    dragging = reorder.draggingKey == row.habit.id,
-                    celebrating = row.habit.id in celebrating,
-                    onLog = { viewModel.logEvent(row.habit) },
-                    onUndo = { viewModel.removeEvent(row.habit) },
-                    onOpen = { onOpenHabit(row.habit.id) },
-                    modifier = Modifier.reorderableItem(reorder, row.habit.id),
-                )
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun HomeTopBar(
+    state: HomeUiState,
+    dateFormat: DateTimeFormatter,
+    onOpenBackup: () -> Unit,
+    onPickPauses: () -> Unit,
+) {
+    TopAppBar(
+        title = {
+            Text("Today", style = MaterialTheme.typography.headlineLarge)
+        },
+        actions = {
+            IconButton(onClick = onOpenBackup) {
+                Icon(Icons.Default.Settings, contentDescription = "Backup")
+            }
+            if (state.rows.isNotEmpty()) {
+                // Opens the picker rather than pausing everything outright. Going
+                // away rarely suspends *all* of it - the gym stops, the reading
+                // doesn't - and an all-or-nothing switch made the honest answer
+                // (pause four of six, and say why) the slowest one available.
+                IconButton(onClick = onPickPauses) {
+                    Icon(
+                        Icons.Default.PauseCircleOutline,
+                        contentDescription = "Pause habits",
+                    )
+                }
+            }
+            Text(
+                text = state.today.format(dateFormat),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(end = 20.dp),
+            )
+        },
+        colors =
+            TopAppBarDefaults.topAppBarColors(
+                containerColor = MaterialTheme.colorScheme.background,
+            ),
+    )
+}
+
+/** The banner, then each section's header and cards. */
+@Composable
+private fun HabitList(
+    state: HomeUiState,
+    listState: LazyListState,
+    reorder: ReorderState,
+    celebrating: Set<Long>,
+    viewModel: HomeViewModel,
+    onOpenHabit: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    LazyColumn(
+        state = listState,
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 96.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        val atRisk = state.atRisk
+        if (atRisk.isNotEmpty()) {
+            item(key = "at-risk") { NeverMissTwiceBanner(atRisk) }
+        }
+
+        val sections = state.sections
+        // A lone "Daily" over a list that is all daily says nothing the cards do not, and
+        // folding away the only group would just empty the screen.
+        val showHeaders = sections.size > 1
+        sections.forEach { section ->
+            if (showHeaders) {
+                item(key = "section-${section.section.key}") {
+                    SectionHeader(
+                        section = section,
+                        onToggle = {
+                            viewModel.setSectionCollapsed(section.section, !section.collapsed)
+                        },
+                    )
+                }
+            }
+            if (!showHeaders || !section.collapsed) {
+                items(section.rows, key = { it.habit.id }) { row ->
+                    HabitCard(
+                        row = row,
+                        dragging = reorder.draggingKey == row.habit.id,
+                        celebrating = row.habit.id in celebrating,
+                        onLog = { viewModel.logEvent(row.habit) },
+                        onUndo = { viewModel.removeEvent(row.habit) },
+                        onOpen = { onOpenHabit(row.habit.id) },
+                        modifier = Modifier.reorderableItem(reorder, row.habit.id),
+                    )
+                }
             }
         }
     }
 }
+
+/**
+ * The title over one group, and the switch that folds it away.
+ *
+ * Says how much in the group is still to do, so that folding it is tidying rather than
+ * hiding: a collapsed Daily that still owes two habits says so.
+ */
+@Composable
+private fun SectionHeader(
+    section: SectionState,
+    onToggle: () -> Unit,
+) {
+    val turn by animateFloatAsState(if (section.collapsed) -90f else 0f, label = "chevron")
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .clickable(
+                    role = Role.Button,
+                    onClickLabel = if (section.collapsed) "Expand" else "Collapse",
+                    onClick = onToggle,
+                ).semantics {
+                    heading()
+                    stateDescription = if (section.collapsed) "Collapsed" else "Expanded"
+                }.padding(horizontal = 4.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            Icons.Default.ExpandMore,
+            // The row's state description already says which way it is folded.
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.rotate(turn),
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            text = section.section.title,
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.weight(1f),
+        )
+        sectionSummary(section)?.let { summary ->
+            Text(
+                text = summary,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/** "2 to do today", "all done this week", or null when nothing in the group is a task. */
+internal fun sectionSummary(section: SectionState): String? =
+    when {
+        !section.hasTasks -> null
+        section.remaining == 0 -> "all done ${section.section.period}"
+        else -> "${section.remaining} to do ${section.section.period}"
+    }
 
 /**
  * The picker's habit list: one tickable line each, with whatever it is already paused for.

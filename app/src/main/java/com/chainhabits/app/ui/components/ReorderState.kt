@@ -21,13 +21,16 @@ import androidx.compose.ui.zIndex
  * means competing with the list's own scroll gesture for the same pointer stream, and the
  * scroll wins the drag once the long press releases its claim.
  *
+ * Only items with a `Long` key take part, so headers and banners keyed by strings stay
+ * where they are.
+ *
  * Items are tracked by **key**, not index: the list reorders underneath the finger while
  * the drag is in progress, so an index captured at drag start would point at the wrong
  * row a moment later.
  */
 class ReorderState internal constructor(
     val listState: LazyListState,
-    private val onMove: (fromKey: Long, toKey: Long) -> Unit,
+    private val onMove: (fromKey: Long, toKey: Long) -> Boolean,
     private val onDrop: () -> Unit,
 ) {
     /** Key of the row currently being dragged, or null. */
@@ -60,7 +63,10 @@ class ReorderState internal constructor(
                     middle.toInt() in other.offset..(other.offset + other.size)
             } ?: return
 
-        onMove(key, target.key as Long)
+        // A refused move (into another section, say) leaves the row where it is, so the
+        // offset must not be corrected for a swap that never happened - doing so would
+        // snap the row away from the finger.
+        if (!onMove(key, target.key as Long)) return
         // The rows have swapped places, so shift the visual offset by the same amount to
         // keep the dragged row sitting under the finger instead of jumping.
         draggingOffset += dragged.offset - target.offset
@@ -85,7 +91,7 @@ class ReorderState internal constructor(
 @Composable
 fun rememberReorderState(
     listState: LazyListState,
-    onMove: (fromKey: Long, toKey: Long) -> Unit,
+    onMove: (fromKey: Long, toKey: Long) -> Boolean,
     onDrop: () -> Unit,
 ): ReorderState {
     val currentMove by rememberUpdatedState(onMove)

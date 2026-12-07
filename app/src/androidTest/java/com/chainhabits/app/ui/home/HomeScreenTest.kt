@@ -19,6 +19,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.chainhabits.app.data.CollapsedSections
 import com.chainhabits.app.data.HabitDatabase
 import com.chainhabits.app.data.HabitRepository
 import com.chainhabits.app.domain.Cadence
@@ -26,6 +27,8 @@ import com.chainhabits.app.domain.Habit
 import com.chainhabits.app.domain.Polarity
 import com.chainhabits.app.domain.Strictness
 import com.chainhabits.app.ui.theme.HabitTrackerTheme
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -90,10 +93,26 @@ class HomeScreenTest {
 
     private var opened: Long? = null
 
+    /** In memory, so one test's folded section does not carry into the next. */
+    private class FakeCollapsedSections : CollapsedSections {
+        private val keys = MutableStateFlow(emptySet<String>())
+
+        override val collapsed: StateFlow<Set<String>> = keys
+
+        override suspend fun setCollapsed(
+            key: String,
+            collapsed: Boolean,
+        ) {
+            keys.value = if (collapsed) keys.value + key else keys.value - key
+        }
+    }
+
+    private val sections = FakeCollapsedSections()
+
     private fun show() {
         // Built outside setContent: constructing a view model inside a composable is a
         // lint error, and it would also be rebuilt on every recomposition.
-        val model = HomeViewModel(repository)
+        val model = HomeViewModel(repository, sections)
         compose.setContent {
             HabitTrackerTheme {
                 HomeScreen(
@@ -483,6 +502,49 @@ class HomeScreenTest {
         // A record held by a suspended habit is not being set by anything the user is
         // doing, so there is nothing to celebrate.
         compose.onNodeWithText("best ever").assertDoesNotExist()
+    }
+
+    // --- Daily and Weekly sections -------------------------------------------------
+
+    @Test
+    fun aListOfOnlyDailyHabitsHasNoSectionHeader() {
+        add("Read")
+        show()
+        awaitText("Read")
+
+        compose.onNodeWithText("Daily").assertDoesNotExist()
+    }
+
+    @Test
+    fun mixedHabitsAreGroupedUnderDailyAndWeekly() {
+        add("Read")
+        add("Workout", cadence = Cadence.TimesPerWeek(3))
+        show()
+        awaitText("Workout")
+
+        compose.onNodeWithText("Daily").assertExists()
+        compose.onNodeWithText("Weekly").assertExists()
+        compose.onNodeWithText("1 to do today").assertExists()
+    }
+
+    @Test
+    fun collapsingASectionHidesItsHabitsButKeepsItsSummary() {
+        add("Read")
+        add("Workout", cadence = Cadence.TimesPerWeek(3))
+        show()
+        awaitText("Read")
+
+        compose.onNodeWithText("Daily").performClick()
+        compose.waitUntil(TIMEOUT) {
+            compose.onAllNodesWithText("Read").fetchSemanticsNodes().isEmpty()
+        }
+        assertEquals(setOf("daily"), sections.collapsed.value)
+        // Folded away is not forgotten: the header still says what is outstanding.
+        compose.onNodeWithText("1 to do today").assertExists()
+        compose.onNodeWithText("Workout").assertExists()
+
+        compose.onNodeWithText("Daily").performClick()
+        awaitText("Read")
     }
 
     private companion object {
