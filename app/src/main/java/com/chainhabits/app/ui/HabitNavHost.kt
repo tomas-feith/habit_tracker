@@ -19,6 +19,7 @@ import com.chainhabits.app.ui.edit.EditScreen
 import com.chainhabits.app.ui.edit.EditViewModel
 import com.chainhabits.app.ui.home.HomeScreen
 import com.chainhabits.app.ui.settings.SettingsScreen
+import com.chainhabits.app.ui.stats.StatsScreen
 
 private const val NEW_HABIT = -1L
 
@@ -32,7 +33,12 @@ fun HabitNavHost() {
                 onAddHabit = { nav.navigate("edit/$NEW_HABIT") },
                 onOpenHabit = { id -> nav.navigate("habit/$id") },
                 onOpenBackup = { nav.navigate("settings") },
+                onOpenStats = { nav.navigate("stats") },
             )
+        }
+
+        composable("stats") {
+            StatsScreen(onBack = { nav.popBackStack() })
         }
 
         composable("settings") {

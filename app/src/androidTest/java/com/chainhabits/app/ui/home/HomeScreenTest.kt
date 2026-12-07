@@ -119,6 +119,7 @@ class HomeScreenTest {
                     onAddHabit = {},
                     onOpenHabit = { opened = it },
                     onOpenBackup = {},
+                    onOpenStats = {},
                     viewModel = model,
                 )
             }

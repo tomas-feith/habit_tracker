@@ -32,6 +32,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.PauseCircleOutline
@@ -103,6 +104,7 @@ fun HomeScreen(
     onAddHabit: () -> Unit,
     onOpenHabit: (Long) -> Unit,
     onOpenBackup: () -> Unit,
+    onOpenStats: () -> Unit,
     viewModel: HomeViewModel = viewModel(factory = HomeViewModel.Factory),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -160,6 +162,7 @@ fun HomeScreen(
                 state = state,
                 dateFormat = dateFormat,
                 onOpenBackup = onOpenBackup,
+                onOpenStats = onOpenStats,
                 onPickPauses = { pickingPauses = true },
             )
         },
@@ -194,6 +197,7 @@ private fun HomeTopBar(
     state: HomeUiState,
     dateFormat: DateTimeFormatter,
     onOpenBackup: () -> Unit,
+    onOpenStats: () -> Unit,
     onPickPauses: () -> Unit,
 ) {
     TopAppBar(
@@ -205,6 +209,9 @@ private fun HomeTopBar(
                 Icon(Icons.Default.Settings, contentDescription = "Backup")
             }
             if (state.rows.isNotEmpty()) {
+                IconButton(onClick = onOpenStats) {
+                    Icon(Icons.Default.BarChart, contentDescription = "Stats")
+                }
                 // Opens the picker rather than pausing everything outright. Going
                 // away rarely suspends *all* of it - the gym stops, the reading
                 // doesn't - and an all-or-nothing switch made the honest answer
