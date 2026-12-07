@@ -2,6 +2,7 @@ package com.chainhabits.app.ui.home
 
 import com.chainhabits.app.domain.Cadence
 import com.chainhabits.app.domain.Habit
+import com.chainhabits.app.domain.HabitEvaluator
 import com.chainhabits.app.domain.HabitStats
 import com.chainhabits.app.domain.Polarity
 import org.junit.Assert.assertEquals
@@ -118,6 +119,29 @@ class HomeSectionsTest {
                 emptySet(),
             ).single()
         assertNull(sectionSummary(section))
+    }
+
+    @Test
+    fun aHabitNotDueTodayIsNotStillToDoToday() {
+        // Built through the real evaluator, as the home screen builds it.
+        val today = LocalDate.of(2026, 12, 7) // a Monday
+        val habit =
+            Habit(
+                id = 1,
+                name = "Gym",
+                cadence = Cadence.SpecificDays(setOf(DayOfWeek.TUESDAY)),
+                createdOn = today.minusDays(30),
+            )
+        val timeline = HabitEvaluator.timeline(habit, emptyList(), today)
+        val row =
+            HabitRowState(
+                habit = habit,
+                cells = timeline.cells,
+                stats = timeline.stats,
+                currentCount = timeline.currentCount,
+            )
+        val section = groupIntoSections(listOf(row), emptySet()).single()
+        assertEquals(0, section.remaining)
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.chainhabits.app.ui.home
 
+import com.chainhabits.app.domain.CellState
 import com.chainhabits.app.domain.Habit
 import com.chainhabits.app.domain.Polarity
 
@@ -41,20 +42,27 @@ data class SectionState(
      * Positive habits still short of their bar for the current period.
      *
      * The point of the number is that folding a group away must not hide that something in
-     * it is still waiting. Negative habits are left out because "not yet satisfied" means
-     * "not slipped" for them, which is the good outcome, not an outstanding task. Paused
-     * ones are left out because nothing is being asked of them.
+     * it is still waiting. See [isTask] for what is left out.
      */
-    val remaining: Int
-        get() =
-            rows.count {
-                it.habit.polarity == Polarity.POSITIVE && !it.isPaused && !it.isSatisfied
-            }
+    val remaining: Int get() = rows.count { it.isTask && !it.isSatisfied }
 
     /** Whether there is anything [remaining] could be counted against. */
-    val hasTasks: Boolean
-        get() = rows.any { it.habit.polarity == Polarity.POSITIVE && !it.isPaused }
+    val hasTasks: Boolean get() = rows.any { it.isTask }
 }
+
+/**
+ * Whether the current period asks anything of this habit.
+ *
+ * Negative habits are not tasks: "not yet satisfied" means "not slipped" for them, which is
+ * the good outcome. Paused habits are asked nothing. Nor is a specific-days habit on one of
+ * its off days: its current cell is unscheduled, and counting it made a Tuesday-only habit
+ * read as "1 to do today" every Monday.
+ */
+private val HabitRowState.isTask: Boolean
+    get() =
+        habit.polarity == Polarity.POSITIVE &&
+            !isPaused &&
+            cells.lastOrNull()?.state != CellState.NOT_SCHEDULED
 
 /**
  * Splits [rows], already in the user's order, into sections in that same order.
