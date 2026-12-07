@@ -149,7 +149,10 @@ class StatsViewModel(
             today: LocalDate,
         ): StatsUiState {
             val from = windowStart(habits, range, today)
-            val weeks = Insights.weeklyConsistency(habits, from, today)
+            // Weeks before any habit existed are dropped rather than drawn as a gap, so a
+            // six-month window over four months of habits does not open on blank space.
+            val weeks =
+                Insights.weeklyConsistency(habits, from, today).dropWhile { it.rate == null }
             val previous =
                 range.weeks?.let { n ->
                     Insights

@@ -190,16 +190,57 @@ object Insights {
 
     // --- 4. Streaks -----------------------------------------------------------------------
 
-    /** Every habit's current and best run, best first. */
+    /**
+     * Every habit's current and best run, best first.
+     *
+     * "Current" is the number the home screen leads with ([headlineFor]): the chain for a
+     * standard habit, the strict streak for a strict one. Quoting the strict streak here
+     * instead had the journal at "105 days" on the home screen and "1 day" on this one.
+     * "Best" is the best of that same measure, and never less than the run in progress -
+     * a negative habit's open day counts toward its current run before it is settled.
+     */
     fun streaks(habits: List<EvaluatedHabit>): List<StreakRow> =
         habits
             .map {
-                StreakRow(
-                    habit = it.habit,
-                    current = it.timeline.stats.currentStreak,
-                    best = it.timeline.stats.longestStreak,
-                )
+                val stats = it.timeline.stats
+                val current = stats.headlineFor(it.habit)
+                val best =
+                    if (it.habit.strictness == Strictness.STRICT) {
+                        stats.longestStreak
+                    } else {
+                        longestChain(it)
+                    }
+                StreakRow(habit = it.habit, current = current, best = maxOf(best, current))
             }.sortedByDescending { it.best }
+
+    /**
+     * The longest chain a standard habit ever had, counted the way the home screen counts
+     * its live one: an isolated miss stays in the chain, a broken period ends it.
+     */
+    private fun longestChain(habit: EvaluatedHabit): Int {
+        val negative = habit.habit.polarity == Polarity.NEGATIVE
+        var run = 0
+        var best = 0
+        for (cell in habit.timeline.cells) {
+            when (cell.state) {
+                CellState.DONE, CellState.MISSED_ONCE -> {
+                    run++
+                }
+
+                CellState.BROKEN -> {
+                    run = 0
+                }
+
+                CellState.PENDING -> {
+                    if (negative) run++
+                }
+
+                CellState.NOT_SCHEDULED -> {}
+            }
+            best = maxOf(best, run)
+        }
+        return best
+    }
 
     // --- 5. Habit age vs reliability ------------------------------------------------------
 

@@ -360,9 +360,22 @@ private fun StreaksCard(state: StatsUiState) {
             Spacer(Modifier.height(8.dp))
         }
         state.streaks.forEach { row ->
-            val unit = if (row.habit.isWeekly) "wk" else "d"
-            val figure = "${row.current}$unit now, best ${row.best}$unit"
-            NamedRow(row.habit.name, if (row.atBest) "$figure - at its best" else figure)
+            val unit = if (row.habit.isWeekly) "week" else "day"
+            // Name and figures on separate lines: side by side, the figures squeezed long
+            // names down to "Cook ne...".
+            Column(Modifier.padding(vertical = 4.dp)) {
+                Text(
+                    row.habit.name,
+                    style = MaterialTheme.typography.bodyLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (row.atBest) {
+                    TrendLine("${plural(row.current, unit)} - at its best", good = true)
+                } else {
+                    Note("${plural(row.current, unit)} now, best ${plural(row.best, unit)}")
+                }
+            }
         }
     }
 }
@@ -419,7 +432,7 @@ private fun QuotaCard(state: StatsUiState) {
                 Note("Short ${q.short}, met ${q.met}, over ${q.over} of ${plural(q.weeks, "week")}")
                 if (q.tooEasy) {
                     Text(
-                        "Over target most weeks: the goal may be lower than the habit.",
+                        "Over target most weeks. Worth raising the goal?",
                         style = MaterialTheme.typography.labelMedium,
                         color = MosaicTheme.colors.done,
                     )

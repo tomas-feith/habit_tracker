@@ -149,6 +149,35 @@ class InsightsTest {
         assertTrue(rows.first().atBest)
     }
 
+    @Test
+    fun aStandardHabitsCurrentRunIsTheChainTheHomeScreenShows() {
+        // One isolated miss 5 days ago: the chain survives it, the strict streak does not.
+        val h = evaluated(habit(20), (1L..20L) - 5L)
+        val row = Insights.streaks(listOf(h)).single()
+        assertEquals(h.timeline.stats.headlineFor(h.habit), row.current)
+        assertEquals(20, row.current)
+        assertTrue(row.atBest)
+    }
+
+    @Test
+    fun aCleanNegativeHabitIsNeverAheadOfItsOwnBest() {
+        // Today is still open but provisionally clean, so it counts toward the current run;
+        // the best has to count it too, or the screen says "114 now, best 113".
+        val h = habit(10, polarity = Polarity.NEGATIVE, strictness = Strictness.STRICT)
+        val row = Insights.streaks(listOf(evaluated(h, emptyList()))).single()
+        assertEquals(row.current, row.best)
+        assertTrue(row.atBest)
+    }
+
+    @Test
+    fun aBrokenChainEndsTheLongestChain() {
+        // 5 done, two misses (broken), then 3 done: the best chain is the first run.
+        val h = evaluated(habit(10), listOf(10L, 9L, 8L, 7L, 6L, 3L, 2L, 1L))
+        val row = Insights.streaks(listOf(h)).single()
+        assertEquals(3, row.current)
+        assertTrue(row.best >= 5)
+    }
+
     // --- settling in ---
 
     @Test

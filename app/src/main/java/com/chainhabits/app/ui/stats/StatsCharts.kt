@@ -162,7 +162,8 @@ private fun Density.geometryFor(
     left = GUTTER.toPx(),
     top = MARKER.toPx(),
     bottom = height - MARKER.toPx(),
-    right = width,
+    // Inset by a marker, so the dot on the latest week is not cut in half by the edge.
+    right = width - MARKER.toPx(),
     count = count,
 )
 
