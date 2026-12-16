@@ -37,6 +37,8 @@ import com.chainhabits.app.ui.components.ClusterBadge
 import com.chainhabits.app.ui.components.DropZones
 import com.chainhabits.app.ui.components.dropZone
 
+private val TRAY_CLEARANCE = 56.dp
+
 /**
  * The title over one group, and the switch that folds it away.
  *
@@ -161,6 +163,9 @@ private fun Chevron(collapsed: Boolean) {
  * The headers take drops too, but with a cluster unfolded the next header can be several
  * screens away, and an empty cluster has no header at all. This puts all of them in reach of
  * any drag.
+ *
+ * It stands clear of the end of the screen it is at, by [TRAY_CLEARANCE]: a row held there
+ * scrolls the list, and flush against the end the tray would be in the way of that.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -185,7 +190,11 @@ internal fun ClusterTray(
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         shadowElevation = 8.dp,
         // A zone with no target, so that letting go between two chips does nothing.
-        modifier = modifier.padding(12.dp).fillMaxWidth().dropZone(zones, null, overlay = true),
+        modifier =
+            modifier
+                .padding(horizontal = 12.dp, vertical = TRAY_CLEARANCE)
+                .fillMaxWidth()
+                .dropZone(zones, null, overlay = true),
     ) {
         Column(Modifier.padding(14.dp)) {
             Text("Drop on a cluster to move it", style = MaterialTheme.typography.labelLarge)

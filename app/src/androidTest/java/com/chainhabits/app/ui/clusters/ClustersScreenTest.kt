@@ -19,7 +19,9 @@ import com.chainhabits.app.data.HabitDatabase
 import com.chainhabits.app.data.HabitRepository
 import com.chainhabits.app.domain.Cluster
 import com.chainhabits.app.domain.Habit
+import com.chainhabits.app.ui.holdAtEdge
 import com.chainhabits.app.ui.theme.HabitTrackerTheme
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -137,7 +139,34 @@ class ClustersScreenTest {
         assertNull(clusterOf(read))
     }
 
+    /** The same dragging as the home screen, but with no tray and a list of its own. */
+    @Test
+    fun aClusterHeldAtTheEdgeTravelsToTheEndOfTheListAndBack() {
+        val ids = (1..LONG_LIST).map { addCluster("Cluster $it") }
+        show()
+        awaitText("Cluster 1")
+
+        compose.holdAtEdge("Cluster 1", down = true)
+        awaitOrder(ids.drop(1) + ids.first())
+        compose.holdAtEdge("Cluster 1", down = false)
+        awaitOrder(ids)
+    }
+
+    private fun awaitOrder(expected: List<Long>) {
+        val seen = {
+            runBlocking {
+                repository.clusters
+                    .observe()
+                    .first()
+                    .map { it.id }
+            }
+        }
+        runCatching { compose.waitUntil(TIMEOUT) { seen() == expected } }
+        assertEquals(expected, seen())
+    }
+
     private companion object {
+        const val LONG_LIST = 20
         const val TIMEOUT = 5_000L
     }
 }

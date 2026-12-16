@@ -77,6 +77,8 @@ data class HabitRowState(
 
 data class HomeUiState(
     val rows: List<HabitRowState> = emptyList(),
+    /** The habits as the database orders them, which a drag in progress may differ from. */
+    val storedOrder: List<Long> = emptyList(),
     val today: LocalDate = LocalDate.now(),
     val loaded: Boolean = false,
     /** Every cluster in the user's order, including ones with no habit in them. */
@@ -128,13 +130,28 @@ class HomeViewModel(
     private val today = MutableStateFlow(LocalDate.now())
 
     /**
-     * Habit ids in the order the user is currently dragging them into.
+     * The order the user is currently dragging the habits into.
      *
      * Applied optimistically so the list follows the finger, and only written to the
      * database when the drag ends - persisting on every swap would round-trip through
      * Room mid-gesture and fight the animation.
      */
-    private val orderOverride = MutableStateFlow<List<Long>?>(null)
+    private val orderOverride = MutableStateFlow<DraggedOrder?>(null)
+
+    /**
+     * An [order] made by dragging habits that were stored in the order [from].
+     *
+     * It stands only until the stored order changes, whether because this one was saved or
+     * because a habit was added, moved or restored. Kept any longer it would outrank all of
+     * those, and a habit added since, being absent from it, could not be dragged at all.
+     */
+    private data class DraggedOrder(
+        val from: List<Long>,
+        val order: List<Long>,
+    )
+
+    private fun DraggedOrder?.over(stored: List<Long>): List<Long>? =
+        this?.takeIf { it.from == stored }?.order
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val uiState: StateFlow<HomeUiState> =
@@ -163,7 +180,7 @@ class HomeViewModel(
     private fun buildState(
         data: List<HabitRepository.HabitData>,
         day: LocalDate,
-        order: List<Long>?,
+        dragged: DraggedOrder?,
     ): HomeUiState {
         val rows =
             data.map { (habit, entries, pauses) ->
@@ -180,16 +197,17 @@ class HomeViewModel(
                     pauseReason = pauses.firstOrNull { it.isOpenEnded }?.reason,
                 )
             }
-        return HomeUiState(rows = rows.inOrder(order), today = day, loaded = true)
+        val stored = rows.map { it.habit.id }
+        return HomeUiState(
+            rows = rows.inOrder(dragged.over(stored)),
+            storedOrder = stored,
+            today = day,
+            loaded = true,
+        )
     }
 
-    /** Habits not named in [order] (a brand new one, say) keep their stored position. */
-    private fun List<HabitRowState>.inOrder(order: List<Long>?): List<HabitRowState> {
-        if (order == null) return this
-        return sortedBy { row ->
-            order.indexOf(row.habit.id).takeIf { it >= 0 } ?: Int.MAX_VALUE
-        }
-    }
+    private fun List<HabitRowState>.inOrder(order: List<Long>?): List<HabitRowState> =
+        if (order == null) this else sortedBy { order.indexOf(it.habit.id) }
 
     fun refreshDate() {
         today.value = LocalDate.now()
@@ -265,10 +283,10 @@ class HomeViewModel(
         fromKey: Long,
         toKey: Long,
     ): Boolean {
-        val rows = uiState.value.rows
-        val current = orderOverride.value ?: rows.map { it.habit.id }
+        val stored = uiState.value.storedOrder
+        val current = orderOverride.value.over(stored) ?: stored
         val moved = moveWithinSection(current, fromKey, toKey, ::sectionKeyOf) ?: return false
-        orderOverride.value = moved
+        orderOverride.value = DraggedOrder(from = stored, order = moved)
         return true
     }
 
@@ -305,7 +323,7 @@ class HomeViewModel(
     /** Writes the dragged order to the database once the gesture finishes. */
     fun commitOrder() =
         viewModelScope.launch {
-            orderOverride.value?.let { repository.applyOrder(it) }
+            orderOverride.value.over(uiState.value.storedOrder)?.let { repository.applyOrder(it) }
         }
 
     companion object {

@@ -6,12 +6,10 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.hasContentDescription
-import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isOff
 import androidx.compose.ui.test.isOn
-import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -33,6 +31,7 @@ import com.chainhabits.app.domain.Cluster
 import com.chainhabits.app.domain.Habit
 import com.chainhabits.app.domain.Polarity
 import com.chainhabits.app.domain.Strictness
+import com.chainhabits.app.ui.holdAtEdge
 import com.chainhabits.app.ui.theme.HabitTrackerTheme
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -691,40 +690,48 @@ class HomeScreenTest {
         assertEquals(ids, order())
     }
 
+    /** With clusters there is a tray over one end of the list, which must not be in the way. */
+    @Test
+    fun aCardInAClusterTravelsTheWholeListPastTheTray() {
+        val cluster = addCluster("Learning")
+        val ids = (1..LONG_LIST).map { add("Habit $it", cluster = cluster) }
+        show()
+        awaitText("Learning")
+        compose.onNodeWithText("Learning").performClick()
+        awaitText("Habit 1")
+
+        holdAtEdge("Habit 1", down = true)
+        assertEquals(ids.drop(1) + ids.first(), order())
+        holdAtEdge("Habit 1", down = false)
+        assertEquals(ids, order())
+    }
+
+    /** The order from an earlier drag must not go on deciding what can be moved. */
+    @Test
+    fun aHabitAddedAfterADragCanBeDraggedToo() {
+        val first = add("Habit 1")
+        val second = add("Habit 2")
+        show()
+        awaitText("Habit 2")
+        holdAtEdge("Habit 1", down = true)
+        assertEquals(listOf(second, first), order())
+
+        val added = add("Habit 3")
+        awaitText("Habit 3")
+        holdAtEdge("Habit 3", down = false)
+        assertEquals(listOf(added, second, first), order())
+    }
+
     private fun order(): List<Long> =
         runBlocking { repository.observeHabits().first() }.map { it.id }
 
-    /** Drags [name] to one end of the screen and keeps it there long enough to arrive. */
+    /** Drags [name] to one end of the screen, holds it there, and waits for the save. */
     private fun holdAtEdge(
         name: String,
         down: Boolean,
     ) {
         val before = saves.get()
-        val card = compose.onNodeWithText(name)
-        val from = card.fetchSemanticsNode().boundsInRoot
-        val root = compose.onAllNodes(isRoot())[0].fetchSemanticsNode().boundsInRoot
-        val list = compose.onNode(hasScrollToIndexAction()).fetchSemanticsNode().boundsInRoot
-        val to = if (down) root.bottom - EDGE_INSET else list.top + EDGE_INSET
-
-        compose.mainClock.autoAdvance = false
-        // Through the root, since the card's own node moves and scrolls as it is dragged.
-        val screen = compose.onAllNodes(isRoot())[0]
-        screen.performTouchInput { down(from.center) }
-        compose.mainClock.advanceTimeBy(LONG_PRESS_MS)
-        repeat(DRAG_STEPS) { step ->
-            val y = from.center.y + (to - from.center.y) * (step + 1) / DRAG_STEPS
-            screen.performTouchInput { moveTo(Offset(from.center.x, y)) }
-            compose.mainClock.advanceTimeByFrame()
-        }
-        repeat(HOLD_FRAMES) { frame ->
-            // Never quite still, as a real finger is not.
-            screen.performTouchInput { moveTo(Offset(from.center.x, to + frame % 2)) }
-            compose.mainClock.advanceTimeByFrame()
-            // The new order comes back through a real dispatcher the test clock does not run.
-            Thread.sleep(FRAME_MS)
-        }
-        screen.performTouchInput { up() }
-        compose.mainClock.autoAdvance = true
+        compose.holdAtEdge(name, down)
         compose.waitUntil(TIMEOUT) { saves.get() > before }
         compose.onNodeWithText(name).assertIsDisplayed()
         assertEquals("one drop is one save", before + 1, saves.get())
@@ -763,9 +770,6 @@ class HomeScreenTest {
         const val LONG_PRESS_MS = 1_000L
         const val DRAG_STEPS = 10
         const val LONG_LIST = 12
-        const val HOLD_FRAMES = 400
-        const val FRAME_MS = 8L
-        const val EDGE_INSET = 30f
         const val TIMEOUT = 5_000L
     }
 }

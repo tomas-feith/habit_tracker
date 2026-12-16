@@ -34,6 +34,9 @@ private const val SCROLL_DELAY = 0.45f
 /** Seconds the scroll then takes to reach full speed. */
 private const val SCROLL_RAMP = 0.8f
 
+/** The share of its own height a row must be dragged before it can be dropped on a zone. */
+private const val TAKEN_SHARE = 0.2f
+
 private const val NANOS_PER_SECOND = 1_000_000_000f
 
 /**
@@ -165,7 +168,10 @@ class ReorderState internal constructor(
     /** Works out what the row is over now, whether the finger moved or the list did. */
     private fun settle() {
         val key = draggingKey ?: return
-        hoveredZone = drops?.run { zones.at(finger) { accepts(key, it) } }
+        // A tall tray can open under the finger. Until the row has really been taken
+        // somewhere, letting go of it there must not count as a choice.
+        val taken = (finger - started).getDistance() > (draggedItem?.size ?: 0) * TAKEN_SHARE
+        hoveredZone = if (taken) drops?.run { zones.at(finger) { accepts(key, it) } } else null
         // Over a zone the row is on its way out of its section, so the cards beneath it
         // should hold still rather than shuffle to make room.
         if (hoveredZone == null) swapPastNeighbours(key)
@@ -220,16 +226,15 @@ class ReorderState internal constructor(
 
     private fun scrollSpeed(): Float {
         if (draggingKey == null) return 0f
+        // On a tray the finger is choosing a chip, so the list keeps still.
+        if (drops?.zones?.overlay()?.contains(finger) == true) return 0f
         val layout = listState.layoutInfo
-        var top = listOrigin + layout.viewportStartOffset
-        var bottom = listOrigin + layout.viewportEndOffset
-        // A tray over one end of the list moves that end to where the tray begins. On the
-        // tray itself the finger is choosing a chip, so the list keeps still.
-        drops?.zones?.overlay()?.let { tray ->
-            if (finger in tray) return 0f
-            if (tray.center.y > (top + bottom) / 2) bottom = tray.top else top = tray.bottom
-        }
-        return edgeScrollSpeed(finger.y, started.y, top, bottom)
+        return edgeScrollSpeed(
+            finger = finger.y,
+            started = started.y,
+            top = listOrigin + layout.viewportStartOffset,
+            bottom = listOrigin + layout.viewportEndOffset,
+        )
     }
 
     /**
