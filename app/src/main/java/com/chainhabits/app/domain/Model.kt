@@ -69,6 +69,8 @@ data class Habit(
     val createdOn: LocalDate,
     val archivedOn: LocalDate? = null,
     val sortOrder: Int = 0,
+    /** The [Cluster] it belongs to, or null for none. */
+    val clusterId: Long? = null,
     /**
      * Goals this habit had before [cadence], oldest first. See [PastGoal].
      *

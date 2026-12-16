@@ -22,6 +22,8 @@ class HabitRepository(
      */
     private val onDataChanged: suspend () -> Unit = {},
 ) {
+    val clusters = ClusterRepository(dao, onDataChanged)
+
     /**
      * Every habit is loaded with its past goals, wherever it is loaded from. A habit read
      * without them would judge all of its history against today's goal - see
@@ -88,7 +90,10 @@ class HabitRepository(
      * [nextSortOrder] for why that is the wrong place to land.
      */
     suspend fun addHabit(habit: Habit): Long {
-        val entity = habit.toEntity().copy(sortOrder = nextSortOrder(dao.allHabits()))
+        val entity =
+            habit.withKnownCluster().toEntity().copy(
+                sortOrder = nextSortOrder(dao.allHabits()),
+            )
         return dao.insertHabit(entity).also { onDataChanged() }
     }
 
@@ -107,8 +112,22 @@ class HabitRepository(
         val stored = getHabit(habit.id)
         val pastGoals =
             stored?.let { GoalHistory.afterEdit(it, habit.cadence, today) }.orEmpty()
-        dao.updateHabitWithGoals(habit.toEntity(), pastGoals.map { it.toEntity(habit.id) })
+        dao.updateHabitWithGoals(
+            habit.withKnownCluster().toEntity(),
+            pastGoals.map { it.toEntity(habit.id) },
+        )
         onDataChanged()
+    }
+
+    /**
+     * This habit, without its cluster if that cluster is gone.
+     *
+     * A half-finished form is restored after process death, and can name a cluster deleted
+     * in the meantime. The foreign key would reject that and take the whole edit with it.
+     */
+    private suspend fun Habit.withKnownCluster(): Habit {
+        val id = clusterId ?: return this
+        return if (dao.clusterExists(id)) this else copy(clusterId = null)
     }
 
     suspend fun deleteHabit(habit: Habit) {
@@ -255,6 +274,7 @@ class HabitRepository(
             dao.allPauses(),
             exportedAt,
             pastGoals = dao.allPastGoals(),
+            clusters = dao.allClusters(),
         )
 
     /**
@@ -268,7 +288,13 @@ class HabitRepository(
     suspend fun restoreBackup(text: String): RestoreResult {
         val result = parseBackup(text)
         if (result is RestoreResult.Success) {
-            dao.replaceAll(result.habits, result.entries, result.pauses, result.pastGoals)
+            dao.replaceAll(
+                habits = result.habits,
+                entries = result.entries,
+                pauses = result.pauses,
+                pastGoals = result.pastGoals,
+                clusters = result.clusters,
+            )
             onDataChanged()
         }
         return result

@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.Flow
 import java.time.LocalDate
 
 @Dao
-interface HabitDao {
+interface HabitDao : ClusterDao {
     @Query("SELECT * FROM habits WHERE archivedOn IS NULL ORDER BY sortOrder, id")
     fun observeActiveHabits(): Flow<List<HabitEntity>>
 
@@ -134,7 +134,8 @@ interface HabitDao {
      *
      * One transaction, so a failure part way cannot leave half a history behind: either the
      * whole file lands or the previous contents are still there. Deleting the habits
-     * cascades to entries, pauses and past goals, so no orphan rows survive.
+     * cascades to entries, pauses and past goals, so no orphan rows survive. Clusters go in
+     * before the habits that point at them.
      */
     @Transaction
     suspend fun replaceAll(
@@ -142,8 +143,11 @@ interface HabitDao {
         entries: List<EntryEntity>,
         pauses: List<PauseEntity>,
         pastGoals: List<PastGoalEntity>,
+        clusters: List<ClusterEntity>,
     ) {
         deleteAllHabits()
+        deleteAllClusters()
+        clusters.forEach { insertCluster(it) }
         habits.forEach { insertHabit(it) }
         entries.forEach { upsertEntry(it) }
         pauses.forEach { insertPause(it) }

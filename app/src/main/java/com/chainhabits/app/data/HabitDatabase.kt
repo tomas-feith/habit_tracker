@@ -101,8 +101,40 @@ private val MIGRATION_4_5 =
         }
     }
 
+/**
+ * Adds the `clusters` table and the nullable `clusterId` column on `habits`.
+ *
+ * Additive, like the ones before it: every existing habit starts in no cluster, and the home
+ * screen then looks exactly as it did. SQLite accepts a foreign key on an added column only
+ * because its default is NULL.
+ */
+private val MIGRATION_5_6 =
+    object : Migration(5, 6) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `clusters` (
+                    `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `name` TEXT NOT NULL,
+                    `color` TEXT NOT NULL,
+                    `icon` TEXT NOT NULL,
+                    `sortOrder` INTEGER NOT NULL
+                )
+                """.trimIndent(),
+            )
+            db.execSQL(
+                "ALTER TABLE `habits` ADD COLUMN `clusterId` INTEGER " +
+                    "REFERENCES `clusters`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL",
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_habits_clusterId` ON `habits` (`clusterId`)",
+            )
+        }
+    }
+
 @Database(
     entities = [
+        ClusterEntity::class,
         HabitEntity::class,
         EntryEntity::class,
         PauseEntity::class,
@@ -116,7 +148,7 @@ abstract class HabitDatabase : RoomDatabase() {
     abstract fun habitDao(): HabitDao
 
     companion object {
-        const val VERSION = 5
+        const val VERSION = 6
 
         const val NAME = "habits.db"
 
@@ -137,7 +169,7 @@ abstract class HabitDatabase : RoomDatabase() {
          * reason: they are what the migration test diffs against.
          */
         val MIGRATIONS: List<Migration> =
-            listOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+            listOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
 
         @Volatile
         private var instance: HabitDatabase? = null

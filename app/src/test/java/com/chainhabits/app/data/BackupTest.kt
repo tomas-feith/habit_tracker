@@ -323,4 +323,57 @@ class BackupTest {
                 as RestoreResult.Success
         assertEquals("Ler 20 páginas", restored.habits.single().name)
     }
+
+    // --- clusters ---
+
+    private val clusters =
+        listOf(
+            ClusterEntity(4, "Learning", "VIOLET", "LEARNING", 1),
+            ClusterEntity(9, "Empty one", "PINK", "LABEL", 0),
+        )
+
+    private fun clustered() =
+        buildBackup(
+            habits.map { if (it.id == 1L) it.copy(clusterId = 4) else it },
+            entries,
+            pauses,
+            exportedAt,
+            pastGoals,
+            clusters,
+        )
+
+    @Test
+    fun clustersAndMembershipSurviveTheRoundTrip() {
+        val result = parseBackup(clustered()) as RestoreResult.Success
+        assertEquals(clusters, result.clusters)
+        assertEquals(listOf(4L, null, null), result.habits.map { it.clusterId })
+    }
+
+    @Test
+    fun aFileFromBeforeClustersRestoresWithNoneAssigned() {
+        // What an older build wrote: neither key exists at all.
+        val old =
+            """
+            {"format": "chainhabits-backup", "version": 1, "habits": [
+              {"id": 1, "name": "Read", "polarity": "POSITIVE", "strictness": "STANDARD",
+               "cadenceType": "DAILY", "createdOn": "2026-01-01"}]}
+            """.trimIndent()
+        val result = parseBackup(old) as RestoreResult.Success
+        assertTrue(result.clusters.isEmpty())
+        assertEquals(null, result.habits.single().clusterId)
+    }
+
+    @Test
+    fun aHabitInAMissingClusterIsRestoredUnassigned() {
+        val text = clustered().replace("\"clusterId\": 4", "\"clusterId\": 55")
+        val result = parseBackup(text) as RestoreResult.Success
+        assertEquals(3, result.habits.size)
+        assertTrue(result.habits.all { it.clusterId == null })
+    }
+
+    @Test
+    fun aDuplicatedClusterIsRefused() {
+        val text = buildBackup(habits, entries, pauses, exportedAt, pastGoals, clusters + clusters)
+        assertTrue(parseBackup(text) is RestoreResult.Failure)
+    }
 }

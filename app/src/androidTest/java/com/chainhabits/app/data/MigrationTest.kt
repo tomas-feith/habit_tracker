@@ -52,6 +52,7 @@ class MigrationTest {
             assertTrue("entries table missing", db.hasTable("entries"))
             assertTrue("pauses table missing", db.hasTable("pauses"))
             assertTrue("past_goals table missing", db.hasTable("past_goals"))
+            assertTrue("clusters table missing", db.hasTable("clusters"))
         }
     }
 
@@ -234,6 +235,54 @@ class MigrationTest {
             it.query("SELECT COUNT(*) FROM past_goals").use { cursor ->
                 assertTrue(cursor.moveToFirst())
                 assertEquals("existing habits must start with no past goals", 0, cursor.getInt(0))
+            }
+        }
+    }
+
+    /** Clusters arrive empty, and every habit that existed before them is in none. */
+    @Test
+    @Throws(IOException::class)
+    fun migrate5To6LeavesEveryHabitUnassigned() {
+        helper.createDatabase(TEST_DB, 5).use { db ->
+            db.execSQL(
+                """
+                INSERT INTO habits
+                    (id, name, note, polarity, strictness, cadenceType, cadenceDays,
+                     cadenceTarget, reminder_minute_of_day, createdOn, archivedOn, sortOrder)
+                VALUES (1, 'Gym', 'Legs', 'POSITIVE', 'STANDARD', 'TIMES_PER_WEEK', 0, 2, 480,
+                        20000, NULL, 4)
+                """.trimIndent(),
+            )
+            db.execSQL("INSERT INTO entries (habitId, date, count) VALUES (1, 20001, 2)")
+            db.execSQL(
+                "INSERT INTO past_goals " +
+                    "(id, habitId, lastDay, cadenceType, cadenceDays, cadenceTarget) " +
+                    "VALUES (1, 1, 20000, 'TIMES_PER_WEEK', 0, 3)",
+            )
+        }
+
+        val db =
+            helper.runMigrationsAndValidate(
+                TEST_DB,
+                6,
+                true,
+                *HabitDatabase.MIGRATIONS.toTypedArray(),
+            )
+
+        db.use {
+            it.query("SELECT name, sortOrder, clusterId FROM habits WHERE id = 1").use { cursor ->
+                assertTrue("habit row lost in migration", cursor.moveToFirst())
+                assertEquals("Gym", cursor.getString(0))
+                assertEquals(4, cursor.getInt(1))
+                assertTrue("existing habits must start unassigned", cursor.isNull(2))
+            }
+            it.query("SELECT count FROM entries WHERE habitId = 1").use { cursor ->
+                assertTrue("entry row lost in migration", cursor.moveToFirst())
+                assertEquals(2, cursor.getInt(0))
+            }
+            it.query("SELECT COUNT(*) FROM past_goals").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals("past goal lost in migration", 1, cursor.getInt(0))
             }
         }
     }

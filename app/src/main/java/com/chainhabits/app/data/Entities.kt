@@ -6,6 +6,9 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.chainhabits.app.domain.Cadence
+import com.chainhabits.app.domain.Cluster
+import com.chainhabits.app.domain.ClusterColor
+import com.chainhabits.app.domain.ClusterIcon
 import com.chainhabits.app.domain.Habit
 import com.chainhabits.app.domain.PastGoal
 import com.chainhabits.app.domain.Pause
@@ -20,7 +23,35 @@ private const val MINUTES_PER_HOUR = 60
 
 enum class CadenceType { DAILY, SPECIFIC_DAYS, TIMES_PER_WEEK }
 
-@Entity(tableName = "habits")
+/**
+ * A user-made group of habits. See [Cluster].
+ *
+ * [color] and [icon] are plain strings rather than the enums, so that a value this build
+ * does not know reads as the default instead of throwing out of the query behind every
+ * screen.
+ */
+@Entity(tableName = "clusters")
+data class ClusterEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val color: String,
+    val icon: String,
+    val sortOrder: Int,
+)
+
+/** Deleting a cluster lets its habits go rather than taking them with it. */
+@Entity(
+    tableName = "habits",
+    foreignKeys = [
+        ForeignKey(
+            entity = ClusterEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["clusterId"],
+            onDelete = ForeignKey.SET_NULL,
+        ),
+    ],
+    indices = [Index("clusterId")],
+)
 data class HabitEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String,
@@ -37,6 +68,7 @@ data class HabitEntity(
     val createdOn: LocalDate,
     val archivedOn: LocalDate?,
     val sortOrder: Int,
+    val clusterId: Long? = null,
 )
 
 /**
@@ -178,6 +210,7 @@ fun HabitEntity.toDomain(pastGoals: List<PastGoalEntity>): Habit =
         createdOn = createdOn,
         archivedOn = archivedOn,
         sortOrder = sortOrder,
+        clusterId = clusterId,
         pastGoals = pastGoals.sortedBy { it.lastDay }.map { it.toDomain() },
     )
 
@@ -195,6 +228,25 @@ fun Habit.toEntity(): HabitEntity =
         reminderMinuteOfDay = reminderTime?.let { it.hour * MINUTES_PER_HOUR + it.minute },
         createdOn = createdOn,
         archivedOn = archivedOn,
+        sortOrder = sortOrder,
+        clusterId = clusterId,
+    )
+
+fun ClusterEntity.toDomain(): Cluster =
+    Cluster(
+        id = id,
+        name = name,
+        color = ClusterColor.of(color),
+        icon = ClusterIcon.of(icon),
+        sortOrder = sortOrder,
+    )
+
+fun Cluster.toEntity(): ClusterEntity =
+    ClusterEntity(
+        id = id,
+        name = name.trim(),
+        color = color.name,
+        icon = icon.name,
         sortOrder = sortOrder,
     )
 
