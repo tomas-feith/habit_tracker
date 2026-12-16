@@ -214,7 +214,7 @@ class EditScreenTest {
         compose.onNodeWithText("Weekly").performScrollTo().performClick()
 
         // Default is 3; two steps down reaches the floor.
-        repeat(2) { compose.onNodeWithText("-").performClick() }
+        repeat(2) { compose.onNodeWithText("-").performScrollTo().performClick() }
 
         compose.onNodeWithText("  1x per week  ").assertExists()
         // A target below one would mean the habit can never be satisfied.

@@ -68,6 +68,15 @@ class ClusterInsightsTest {
     }
 
     @Test
+    fun aShortStretchBeforeIsNotCompared() {
+        val h = habit(always)
+        val result =
+            ClusterInsights.clusters(listOf(h), listOf(cleaning), from, from.minusWeeks(3), today)
+        assertNotNull(result.single().average)
+        assertNull(result.single().change)
+    }
+
+    @Test
     fun aSweepNeedsEveryHabitDoneThatDay() {
         // Judged days run from `from` through yesterday, plus today because both are done.
         val sweeps =

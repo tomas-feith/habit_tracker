@@ -7,6 +7,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -90,7 +91,7 @@ class ClustersScreenTest {
         val mop = add("Mop")
         val read = add("Read")
         show()
-        compose.onNodeWithText("Cluster").performClick()
+        compose.onNodeWithContentDescription("New cluster").performClick()
         awaitText("New cluster")
 
         nameField().performTextInput("House cleaning")
@@ -108,7 +109,7 @@ class ClustersScreenTest {
         addCluster("Learning")
         show()
         awaitText("Learning")
-        compose.onNodeWithText("Cluster").performClick()
+        compose.onNodeWithContentDescription("New cluster").performClick()
         awaitText("New cluster")
 
         compose.onNodeWithText("Create").assertIsNotEnabled()

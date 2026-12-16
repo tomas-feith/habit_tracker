@@ -13,6 +13,9 @@ object ClusterInsights {
     /** A change smaller than this is not worth naming as a rise or a slide. */
     const val CHANGE_MARGIN = 0.05f
 
+    /** Judged weeks the stretch before needs, or the change is mostly about a bad fortnight. */
+    const val MIN_PREVIOUS_WEEKS = 4
+
     /** Judged weeks a habit needs before it can be blamed for anything. */
     const val MIN_WEAK_LINK_WEEKS = 3
 
@@ -46,7 +49,9 @@ object ClusterInsights {
                         Insights
                             .weeklyConsistency(members, start, today)
                             .filter { it.weekStart.isBefore(HabitEvaluator.weekStart(from)) }
-                            .averageRate()
+                            .takeIf { weeks ->
+                                weeks.count { it.rate != null } >= MIN_PREVIOUS_WEEKS
+                            }?.averageRate()
                     },
                 // Habits left over from the clusters have nothing in common, so doing all of
                 // them on one day means nothing, and nor does lagging behind them.

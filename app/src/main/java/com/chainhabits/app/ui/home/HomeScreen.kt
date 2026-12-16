@@ -168,7 +168,8 @@ fun HomeScreen(
             if (reorder.draggingKey == null) {
                 ExtendedFloatingActionButton(
                     onClick = onAddHabit,
-                    icon = { Icon(Icons.Default.Add, contentDescription = null) },
+                    // The button hides its own text from screen readers, so the icon has to speak.
+                    icon = { Icon(Icons.Default.Add, contentDescription = "New habit") },
                     text = { Text("Habit") },
                 )
             }

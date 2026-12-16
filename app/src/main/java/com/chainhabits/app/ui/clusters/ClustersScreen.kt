@@ -81,7 +81,8 @@ fun ClustersScreen(
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = { editing = NEW_CLUSTER },
-                icon = { Icon(Icons.Default.Add, contentDescription = null) },
+                // The button hides its own text from screen readers, so the icon has to speak.
+                icon = { Icon(Icons.Default.Add, contentDescription = "New cluster") },
                 text = { Text("Cluster") },
             )
         },
