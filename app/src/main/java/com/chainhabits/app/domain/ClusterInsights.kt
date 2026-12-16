@@ -13,9 +13,6 @@ object ClusterInsights {
     /** A change smaller than this is not worth naming as a rise or a slide. */
     const val CHANGE_MARGIN = 0.05f
 
-    /** Judged weeks the stretch before needs, or the change is mostly about a bad fortnight. */
-    const val MIN_PREVIOUS_WEEKS = 4
-
     /** Judged weeks a habit needs before it can be blamed for anything. */
     const val MIN_WEAK_LINK_WEEKS = 3
 
@@ -44,15 +41,8 @@ object ClusterInsights {
                 cluster = cluster,
                 habits = members.size,
                 average = Insights.weeklyConsistency(members, from, today).averageRate(),
-                previousAverage =
-                    previousFrom?.let { start ->
-                        Insights
-                            .weeklyConsistency(members, start, today)
-                            .filter { it.weekStart.isBefore(HabitEvaluator.weekStart(from)) }
-                            .takeIf { weeks ->
-                                weeks.count { it.rate != null } >= MIN_PREVIOUS_WEEKS
-                            }?.averageRate()
-                    },
+                change =
+                    previousFrom?.let { Insights.consistencyChange(members, it, from, today) },
                 // Habits left over from the clusters have nothing in common, so doing all of
                 // them on one day means nothing, and nor does lagging behind them.
                 sweeps = cluster?.let { sweeps(members, from, today) },
@@ -123,24 +113,17 @@ object ClusterInsights {
     }
 }
 
-/** Mean of the weeks that judged anything. Null when none did. */
-fun List<WeekRate>.averageRate(): Float? =
-    mapNotNull { it.rate }.takeIf { it.isNotEmpty() }?.average()?.toFloat()
-
 /** One cluster over the window. [cluster] is null for the habits in none. */
 data class ClusterStat(
     val cluster: Cluster?,
     val habits: Int,
     /** Null when nothing in it has settled yet. */
     val average: Float?,
-    val previousAverage: Float?,
+    /** See [Insights.consistencyChange]. */
+    val change: Float?,
     val sweeps: Sweeps?,
     val weakLink: WeakLink?,
-) {
-    /** How far the average moved from the stretch before, or null with nothing to compare. */
-    val change: Float?
-        get() = if (average == null || previousAverage == null) null else average - previousAverage
-}
+)
 
 data class Sweeps(
     val swept: Int,

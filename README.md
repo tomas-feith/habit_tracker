@@ -115,7 +115,8 @@ are counted apart because a weekly habit is not late until Sunday.
 
 Make them from Settings > Manage clusters or straight from the habit form. To move a habit, hold
 its card and drop it on another cluster's header, or on the tray that appears during the drag,
-which also lists clusters with no habits in them yet. The pause picker can tick a whole cluster.
+which also lists clusters with no habits in them yet. Holding a card near the top or bottom
+scrolls the list, so one drag can cover its whole length. The pause picker can tick a whole cluster.
 
 Clusters are presentation only. Nothing about how a habit is judged depends on one, and deleting
 a cluster just moves its habits to "Other". Their colours avoid the mosaic's green, amber and

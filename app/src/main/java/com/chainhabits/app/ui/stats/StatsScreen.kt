@@ -285,7 +285,7 @@ private fun ConsistencyCard(state: StatsUiState) {
             return@StatCard
         }
         HeroFigure(percent(average), "of what was due, on average")
-        consistencyDelta(average, state.previousAverage)?.let {
+        consistencyDelta(state.change)?.let {
             Spacer(Modifier.height(2.dp))
             Note(it)
         }
@@ -297,12 +297,9 @@ private fun ConsistencyCard(state: StatsUiState) {
 }
 
 /** "Up 6 points on the 6 months before." Null when there is nothing to compare with. */
-internal fun consistencyDelta(
-    average: Float,
-    previous: Float?,
-): String? {
-    if (previous == null) return null
-    val points = ((average - previous) * 100).roundToInt()
+internal fun consistencyDelta(change: Float?): String? {
+    if (change == null) return null
+    val points = (change * 100).roundToInt()
     return when {
         points > 0 -> "Up $points points on the period before."
         points < 0 -> "Down ${-points} points on the period before."

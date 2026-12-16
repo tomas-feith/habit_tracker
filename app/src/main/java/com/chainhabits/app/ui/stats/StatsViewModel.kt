@@ -75,8 +75,11 @@ data class StatsUiState(
     // 1. Consistency
     val weeks: List<WeekRate> = emptyList(),
     val average: Float? = null,
-    /** The same length of time just before the window. Null for [StatsRange.ALL]. */
-    val previousAverage: Float? = null,
+    /**
+     * Against the same length of time just before the window, for the habits that were going
+     * in both. Null for [StatsRange.ALL]. See [Insights.consistencyChange].
+     */
+    val change: Float? = null,
     // 2. Weekdays
     val weekdays: List<WeekdayRate> = emptyList(),
     val weakSpot: WeakSpot? = null,
@@ -194,11 +197,9 @@ class StatsViewModel(
             // six-month window over four months of habits does not open on blank space.
             val weeks =
                 Insights.weeklyConsistency(habits, from, today).dropWhile { it.rate == null }
-            val previous =
+            val change =
                 range.weeks?.let { n ->
-                    Insights
-                        .weeklyConsistency(habits, from.minusWeeks(n), today)
-                        .filter { it.weekStart.isBefore(from) }
+                    Insights.consistencyChange(habits, from.minusWeeks(n), from, today)
                 }
             val weekdays = Insights.weekdays(habits, from, today)
             val recoveries = habits.map { Insights.recovery(it, from) }
@@ -220,7 +221,7 @@ class StatsViewModel(
                     ),
                 weeks = weeks,
                 average = weeks.averageRate(),
-                previousAverage = previous?.averageRate(),
+                change = change,
                 weekdays = weekdays.overall,
                 weakSpot = Insights.weakSpot(weekdays.overall),
                 habitWeakSpots =

@@ -136,6 +136,7 @@ private fun ClusterList(
     val reorder =
         rememberReorderState(
             listState = listState,
+            order = state.clusters.map { it.id },
             onMove = viewModel::move,
             onDrop = { viewModel.commitOrder() },
         )

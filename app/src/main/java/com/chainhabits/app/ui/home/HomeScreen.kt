@@ -108,6 +108,7 @@ fun HomeScreen(
     val reorder =
         rememberReorderState(
             listState = listState,
+            order = state.rows.map { it.habit.id },
             onMove = { from, to -> viewModel.moveHabit(from, to) },
             // Persist when the drag ends rather than on every swap mid-gesture.
             onDrop = { viewModel.commitOrder() },

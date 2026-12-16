@@ -39,6 +39,9 @@ class DropZones {
         zones.remove(owner)
     }
 
+    /** The blocking overlay's bounds - the tray itself rather than its chips - if one is up. */
+    fun overlay(): Rect? = zones.values.firstOrNull { it.overlay && it.target == null }?.bounds
+
     /**
      * The target under [finger] that [accepts] the drop, or null.
      *

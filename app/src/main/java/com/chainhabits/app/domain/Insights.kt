@@ -50,6 +50,9 @@ object Insights {
     /** ...but only once it has been alive long enough for the share to mean something. */
     const val MIN_LIFE_FOR_PAUSE_FLAG = 28
 
+    /** Judged weeks a habit needs in a stretch before it can be compared with another. */
+    const val MIN_COMPARED_WEEKS = 4
+
     fun isJudged(cell: Cell): Boolean =
         cell.state == CellState.DONE ||
             cell.state == CellState.MISSED_ONCE ||
@@ -85,6 +88,34 @@ object Insights {
             week = week.plusWeeks(1)
         }
         return out
+    }
+
+    /**
+     * How far consistency moved between [previousFrom]..[from] and [from]..[today], or null
+     * when no habit has enough of both to say.
+     *
+     * Each habit is compared with itself, and only habits that were going in both stretches
+     * count. Comparing the two overall averages instead says a cluster is slipping the moment
+     * a hard new habit joins it, when nothing already in it got any worse.
+     */
+    fun consistencyChange(
+        habits: List<EvaluatedHabit>,
+        previousFrom: LocalDate,
+        from: LocalDate,
+        today: LocalDate,
+    ): Float? {
+        val start = HabitEvaluator.weekStart(from)
+        val changes =
+            habits.mapNotNull { habit ->
+                val (before, since) =
+                    weeklyConsistency(listOf(habit), previousFrom, today)
+                        .filter { it.rate != null }
+                        .partition { it.weekStart.isBefore(start) }
+                if (minOf(before.size, since.size) < MIN_COMPARED_WEEKS) return@mapNotNull null
+                val now = since.averageRate() ?: return@mapNotNull null
+                before.averageRate()?.let { now - it }
+            }
+        return changes.takeIf { it.isNotEmpty() }?.average()?.toFloat()
     }
 
     private fun rateInWeek(
@@ -434,6 +465,10 @@ data class WeekRate(
     val weekStart: LocalDate,
     val rate: Float?,
 )
+
+/** Mean of the weeks that judged anything. Null when none did. */
+fun List<WeekRate>.averageRate(): Float? =
+    mapNotNull { it.rate }.takeIf { it.isNotEmpty() }?.average()?.toFloat()
 
 data class WeekdayRate(
     val day: DayOfWeek,

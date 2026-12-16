@@ -62,7 +62,7 @@ class ClusterStatsTest {
         name: String,
         average: Float,
         previous: Float?,
-    ) = ClusterStat(Cluster(name = name), 2, average, previous, null, null)
+    ) = ClusterStat(Cluster(name = name), 2, average, previous?.let { average - it }, null, null)
 
     @Test
     fun theHeadlineNamesTheBiggestMoveAndPrefersASlide() {

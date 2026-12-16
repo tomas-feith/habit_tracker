@@ -38,24 +38,24 @@ class StatsWindowTest {
 
     @Test
     fun theWindowIsComparedWithTheOneBeforeIt() {
-        // Done throughout the last 4 weeks, nothing in the 4 weeks before them.
-        val h = evaluated(createdDaysAgo = 200, loggedDaysAgo = (0L..30L))
+        // Done throughout the last 3 months, nothing in the 3 before them.
+        val h = evaluated(createdDaysAgo = 200, loggedDaysAgo = (0L..93L))
         val state = StatsViewModel.build(listOf(h), StatsRange.THREE_MONTHS, today)
         assertEquals(13, state.weeks.size)
-        assertEquals(0f, state.previousAverage!!, 0.001f)
+        assertEquals(1f, state.change!!, 0.001f)
     }
 
     @Test
     fun allTimeHasNothingBeforeItToCompareWith() {
         val h = evaluated(createdDaysAgo = 60, loggedDaysAgo = (0L..60L))
-        assertNull(StatsViewModel.build(listOf(h), StatsRange.ALL, today).previousAverage)
+        assertNull(StatsViewModel.build(listOf(h), StatsRange.ALL, today).change)
     }
 
     @Test
     fun theDeltaIsSaidInPoints() {
-        assertEquals("Up 6 points on the period before.", consistencyDelta(0.81f, 0.75f))
-        assertEquals("Down 10 points on the period before.", consistencyDelta(0.5f, 0.6f))
-        assertEquals("Level with the period before.", consistencyDelta(0.5f, 0.5f))
-        assertNull(consistencyDelta(0.5f, null))
+        assertEquals("Up 6 points on the period before.", consistencyDelta(0.06f))
+        assertEquals("Down 10 points on the period before.", consistencyDelta(-0.1f))
+        assertEquals("Level with the period before.", consistencyDelta(0f))
+        assertNull(consistencyDelta(null))
     }
 }

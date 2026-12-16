@@ -21,6 +21,7 @@ class ClusterInsightsTest {
         loggedDaysAgo: Iterable<Long>,
         cluster: Cluster? = cleaning,
         cadence: Cadence = Cadence.Daily,
+        createdDaysAgo: Long = 100,
         pauses: (Long) -> List<Pause> = { emptyList() },
     ): EvaluatedHabit {
         val habit =
@@ -28,7 +29,7 @@ class ClusterInsightsTest {
                 id = nextId++,
                 name = "h$nextId",
                 cadence = cadence,
-                createdOn = today.minusDays(100),
+                createdOn = today.minusDays(createdDaysAgo),
                 clusterId = cluster?.id,
             )
         val entries = loggedDaysAgo.map { Entry(habit.id, today.minusDays(it), 1) }
@@ -65,6 +66,19 @@ class ClusterInsightsTest {
         // Everything in the window, nothing in the four weeks before it.
         val inWindow = (0L..100L).filter { !today.minusDays(it).isBefore(from) }
         assertEquals(1f, stats(habit(inWindow)).single().change!!, 0.001f)
+    }
+
+    @Test
+    fun aNewHabitDoesNotMakeItsClusterLookLikeItIsSlipping() {
+        // Never done, but also not there in the stretch before. Nothing else changed.
+        val result = stats(habit(always), habit(never, createdDaysAgo = 25)).single()
+        assertEquals(0f, result.change!!, 0.001f)
+        assertTrue(result.average!! < 1f)
+    }
+
+    @Test
+    fun aClusterOfOnlyNewHabitsHasNothingToCompare() {
+        assertNull(stats(habit(never, createdDaysAgo = 25)).single().change)
     }
 
     @Test

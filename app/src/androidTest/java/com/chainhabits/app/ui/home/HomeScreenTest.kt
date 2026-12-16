@@ -6,10 +6,12 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isOff
 import androidx.compose.ui.test.isOn
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -34,6 +36,7 @@ import com.chainhabits.app.domain.Strictness
 import com.chainhabits.app.ui.theme.HabitTrackerTheme
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -43,6 +46,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.time.LocalDate
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * The home screen, driven end to end against a real database.
@@ -59,6 +63,9 @@ class HomeScreenTest {
     private lateinit var db: HabitDatabase
     private lateinit var repository: HabitRepository
 
+    /** Writes that have finished, rather than merely become visible to a reader. */
+    private val saves = AtomicInteger()
+
     private val today: LocalDate = LocalDate.now()
 
     @Before
@@ -69,7 +76,7 @@ class HomeScreenTest {
                     InstrumentationRegistry.getInstrumentation().targetContext,
                     HabitDatabase::class.java,
                 ).build()
-        repository = HabitRepository(db.habitDao())
+        repository = HabitRepository(db.habitDao()) { saves.incrementAndGet() }
     }
 
     @After
@@ -662,6 +669,68 @@ class HomeScreenTest {
     }
 
     /**
+     * A card held at the bottom edge is carried to the end of a list several screens long.
+     *
+     * In one drag, with the finger still: what is on screen when the drag starts is only the
+     * first few, so nothing but the list scrolling under it can get the card there.
+     */
+    @Test
+    fun aCardHeldAtTheEdgeTravelsToTheEndOfTheListAndBack() {
+        val ids = (1..LONG_LIST).map { add("Habit $it") }
+        show()
+        awaitText("Habit 1")
+
+        // A row that has been touched reports a cancelled drag when it scrolls away, which
+        // must not be mistaken for the one in progress.
+        compose.onNodeWithText("Habit 2").performClick()
+
+        holdAtEdge("Habit 1", down = true)
+        assertEquals(ids.drop(1) + ids.first(), order())
+
+        holdAtEdge("Habit 1", down = false)
+        assertEquals(ids, order())
+    }
+
+    private fun order(): List<Long> =
+        runBlocking { repository.observeHabits().first() }.map { it.id }
+
+    /** Drags [name] to one end of the screen and keeps it there long enough to arrive. */
+    private fun holdAtEdge(
+        name: String,
+        down: Boolean,
+    ) {
+        val before = saves.get()
+        val card = compose.onNodeWithText(name)
+        val from = card.fetchSemanticsNode().boundsInRoot
+        val root = compose.onAllNodes(isRoot())[0].fetchSemanticsNode().boundsInRoot
+        val list = compose.onNode(hasScrollToIndexAction()).fetchSemanticsNode().boundsInRoot
+        val to = if (down) root.bottom - EDGE_INSET else list.top + EDGE_INSET
+
+        compose.mainClock.autoAdvance = false
+        // Through the root, since the card's own node moves and scrolls as it is dragged.
+        val screen = compose.onAllNodes(isRoot())[0]
+        screen.performTouchInput { down(from.center) }
+        compose.mainClock.advanceTimeBy(LONG_PRESS_MS)
+        repeat(DRAG_STEPS) { step ->
+            val y = from.center.y + (to - from.center.y) * (step + 1) / DRAG_STEPS
+            screen.performTouchInput { moveTo(Offset(from.center.x, y)) }
+            compose.mainClock.advanceTimeByFrame()
+        }
+        repeat(HOLD_FRAMES) { frame ->
+            // Never quite still, as a real finger is not.
+            screen.performTouchInput { moveTo(Offset(from.center.x, to + frame % 2)) }
+            compose.mainClock.advanceTimeByFrame()
+            // The new order comes back through a real dispatcher the test clock does not run.
+            Thread.sleep(FRAME_MS)
+        }
+        screen.performTouchInput { up() }
+        compose.mainClock.autoAdvance = true
+        compose.waitUntil(TIMEOUT) { saves.get() > before }
+        compose.onNodeWithText(name).assertIsDisplayed()
+        assertEquals("one drop is one save", before + 1, saves.get())
+    }
+
+    /**
      * Holds the card named [name], then carries it to [target].
      *
      * The target is looked up only once the drag is under way, because the tray does not
@@ -693,6 +762,10 @@ class HomeScreenTest {
     private companion object {
         const val LONG_PRESS_MS = 1_000L
         const val DRAG_STEPS = 10
+        const val LONG_LIST = 12
+        const val HOLD_FRAMES = 400
+        const val FRAME_MS = 8L
+        const val EDGE_INSET = 30f
         const val TIMEOUT = 5_000L
     }
 }
