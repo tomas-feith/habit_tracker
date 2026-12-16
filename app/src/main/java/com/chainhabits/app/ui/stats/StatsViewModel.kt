@@ -7,6 +7,9 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.chainhabits.app.HabitApplication
 import com.chainhabits.app.data.HabitRepository
+import com.chainhabits.app.domain.Cluster
+import com.chainhabits.app.domain.ClusterInsights
+import com.chainhabits.app.domain.ClusterStat
 import com.chainhabits.app.domain.EvaluatedHabit
 import com.chainhabits.app.domain.Habit
 import com.chainhabits.app.domain.HabitEvaluator
@@ -20,6 +23,8 @@ import com.chainhabits.app.domain.StreakRow
 import com.chainhabits.app.domain.WeakSpot
 import com.chainhabits.app.domain.WeekRate
 import com.chainhabits.app.domain.WeekdayRate
+import com.chainhabits.app.domain.averageRate
+import com.chainhabits.app.domain.groupByCluster
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -43,6 +48,16 @@ enum class StatsRange(
     ALL("All", null, "all time"),
 }
 
+/** Whose habits the screen is about. */
+sealed interface ClusterFilter {
+    data object All : ClusterFilter
+
+    /** One cluster, or the habits in none when [clusterId] is null. */
+    data class Only(
+        val clusterId: Long?,
+    ) : ClusterFilter
+}
+
 data class HabitWeakSpot(
     val habit: Habit,
     val spot: WeakSpot,
@@ -52,6 +67,11 @@ data class StatsUiState(
     val loaded: Boolean = false,
     val range: StatsRange = StatsRange.SIX_MONTHS,
     val habitCount: Int = 0,
+    /** What can be filtered by, null being the unassigned habits. Empty without clusters. */
+    val groups: List<Cluster?> = emptyList(),
+    val filter: ClusterFilter = ClusterFilter.All,
+    /** The clusters on screen: all of them, or the one filtered to. */
+    val clusterStats: List<ClusterStat> = emptyList(),
     // 1. Consistency
     val weeks: List<WeekRate> = emptyList(),
     val average: Float? = null,
@@ -83,15 +103,18 @@ class StatsViewModel(
 ) : ViewModel() {
     private val range = MutableStateFlow(StatsRange.SIX_MONTHS)
     private val today = MutableStateFlow(LocalDate.now())
+    private val filter = MutableStateFlow<ClusterFilter>(ClusterFilter.All)
 
     val uiState: StateFlow<StatsUiState> =
         combine(
             // Whole history, for the same reason as the home screen: stats are evaluated
             // from createdOn, so a windowed query would invent misses.
             repository.observeHabitData(HabitEvaluator.BEGINNING_OF_TIME),
+            repository.clusters.observe(),
             range,
             today,
-        ) { data, range, day ->
+            filter,
+        ) { data, clusters, range, day, filter ->
             val habits =
                 data.map { (habit, entries, pauses) ->
                     EvaluatedHabit(
@@ -100,7 +123,7 @@ class StatsViewModel(
                         pauses,
                     )
                 }
-            build(habits, range, day)
+            build(habits, range, day, clusters, filter)
         }
             // Evaluating every habit's whole history is the one heavy thing in the app.
             .flowOn(Dispatchers.Default)
@@ -112,6 +135,10 @@ class StatsViewModel(
 
     fun setRange(value: StatsRange) {
         range.value = value
+    }
+
+    fun setFilter(value: ClusterFilter) {
+        filter.value = value
     }
 
     fun refreshDate() {
@@ -143,11 +170,25 @@ class StatsViewModel(
                 ?: today
         }
 
+        /**
+         * The whole screen, for the habits [filter] leaves in.
+         *
+         * A filter naming a cluster that no longer has any habits falls back to all of them,
+         * rather than leaving a blank screen with no chip selected to explain it.
+         */
         fun build(
-            habits: List<EvaluatedHabit>,
+            all: List<EvaluatedHabit>,
             range: StatsRange,
             today: LocalDate,
+            clusters: List<Cluster> = emptyList(),
+            filter: ClusterFilter = ClusterFilter.All,
         ): StatsUiState {
+            val grouped = all.groupByCluster(clusters) { it.habit.clusterId }
+            val chosen =
+                (filter as? ClusterFilter.Only)?.let { only ->
+                    grouped.firstOrNull { it.cluster?.id == only.clusterId }
+                }
+            val habits = chosen?.members ?: all
             val from = windowStart(habits, range, today)
             // Weeks before any habit existed are dropped rather than drawn as a gap, so a
             // six-month window over four months of habits does not open on blank space.
@@ -167,6 +208,16 @@ class StatsViewModel(
                 loaded = true,
                 range = range,
                 habitCount = habits.size,
+                groups = grouped.map { it.cluster }.takeIf { it.any { c -> c != null } }.orEmpty(),
+                filter = if (chosen == null) ClusterFilter.All else filter,
+                clusterStats =
+                    ClusterInsights.clusters(
+                        habits = habits,
+                        clusters = clusters,
+                        from = from,
+                        previousFrom = range.weeks?.let { from.minusWeeks(it) },
+                        today = today,
+                    ),
                 weeks = weeks,
                 average = weeks.averageRate(),
                 previousAverage = previous?.averageRate(),
@@ -189,9 +240,5 @@ class StatsViewModel(
                 pauses = Insights.pauses(habits, today),
             )
         }
-
-        /** Mean of the weeks that judged anything. Null when none did. */
-        private fun List<WeekRate>.averageRate(): Float? =
-            mapNotNull { it.rate }.takeIf { it.isNotEmpty() }?.average()?.toFloat()
     }
 }

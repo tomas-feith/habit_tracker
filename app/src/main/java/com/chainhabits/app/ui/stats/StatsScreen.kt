@@ -96,7 +96,12 @@ fun StatsScreen(
             }
             return@Scaffold
         }
-        StatsList(state, onRange = viewModel::setRange, modifier = Modifier.padding(padding))
+        StatsList(
+            state = state,
+            onRange = viewModel::setRange,
+            onFilter = viewModel::setFilter,
+            modifier = Modifier.padding(padding),
+        )
     }
 }
 
@@ -104,6 +109,7 @@ fun StatsScreen(
 private fun StatsList(
     state: StatsUiState,
     onRange: (StatsRange) -> Unit,
+    onFilter: (ClusterFilter) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(
@@ -112,7 +118,20 @@ private fun StatsList(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item(key = "range") { RangeChips(state.range, onRange) }
+        if (state.groups.size > 1) {
+            item(key = "clusters") { ClusterChips(state.groups, state.filter, onFilter) }
+        }
         item(key = "consistency") { ConsistencyCard(state) }
+        // Comparing clusters needs at least two; the other cards speak for one as well.
+        if (state.clusterStats.size > 1) {
+            item(key = "by-cluster") { ClusterConsistencyCard(state) }
+        }
+        if (state.clusterStats.any { it.sweeps != null }) {
+            item(key = "sweeps") { SweepsCard(state) }
+        }
+        if (state.clusterStats.any { it.weakLink != null }) {
+            item(key = "weak-links") { WeakLinksCard(state) }
+        }
         item(key = "weekdays") { WeekdayCard(state) }
         item(key = "recovery") { RecoveryCard(state) }
         item(key = "streaks") { StreaksCard(state) }

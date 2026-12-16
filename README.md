@@ -102,6 +102,30 @@ Clearing them when a pause ended would retroactively turn those days back into m
 could break a chain that was never actually broken — last summer's holiday has to keep
 rendering as dashes forever.
 
+## Clusters
+
+Habits can be grouped into clusters of your own: "Personal hygiene", "House cleaning". Once any
+habit is in one, the home screen shows clusters instead of Daily and Weekly, with everything
+unassigned under "Other". A habit is in at most one.
+
+**Clusters are folded every time the app is opened.** What you unfold stays open until you leave
+the app, and is deliberately not remembered. Each header says what is still to do inside it
+("2 to do today, 1 this week"), so a folded cluster tidies without hiding. Today and this week
+are counted apart because a weekly habit is not late until Sunday.
+
+Make them from Settings > Manage clusters or straight from the habit form. To move a habit, hold
+its card and drop it on another cluster's header, or on the tray that appears during the drag,
+which also lists clusters with no habits in them yet. The pause picker can tick a whole cluster.
+
+Clusters are presentation only. Nothing about how a habit is judged depends on one, and deleting
+a cluster just moves its habits to "Other". Their colours avoid the mosaic's green, amber and
+red, so a cluster never looks like it is reporting a result.
+
+The stats screen can be narrowed to one cluster, and compares them: average consistency and its
+change on the period before, how often everything due in a cluster got done ("clean sweeps"), and
+the habit that most drags a cluster down. A habit brings its whole history to whichever cluster
+it is in now.
+
 ## Cell states
 
 | State | Drawn as | Meaning |
@@ -148,6 +172,8 @@ ui/         Compose. One ViewModel per screen, unidirectional state.
             home/            the check-off screen
             detail/          year heatmap and stats
             edit/            create and edit habits
+            clusters/        create, order, fill and delete clusters
+            stats/           aggregates across habits and clusters
 
 notify/     AlarmManager reminders and their boot restore.
 
