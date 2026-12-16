@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -26,33 +25,25 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.PauseCircleOutline
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.WarningAmber
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -60,13 +51,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -74,9 +63,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -87,9 +74,12 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.chainhabits.app.domain.Cadence
 import com.chainhabits.app.domain.Polarity
 import com.chainhabits.app.domain.Strictness
+import com.chainhabits.app.ui.components.DropZones
 import com.chainhabits.app.ui.components.MosaicStrip
 import com.chainhabits.app.ui.components.QuotaPips
 import com.chainhabits.app.ui.components.ReorderState
+import com.chainhabits.app.ui.components.ZoneDrops
+import com.chainhabits.app.ui.components.dropZone
 import com.chainhabits.app.ui.components.rememberReorderState
 import com.chainhabits.app.ui.components.reorderableItem
 import com.chainhabits.app.ui.theme.MosaicTheme
@@ -114,12 +104,19 @@ fun HomeScreen(
     val dateFormat = remember(locale) { DateTimeFormatter.ofPattern("EEE d MMM", locale) }
 
     val listState = rememberLazyListState()
+    val zones = remember { DropZones() }
     val reorder =
         rememberReorderState(
             listState = listState,
             onMove = { from, to -> viewModel.moveHabit(from, to) },
             // Persist when the drag ends rather than on every swap mid-gesture.
             onDrop = { viewModel.commitOrder() },
+            drops =
+                ZoneDrops(
+                    zones = zones,
+                    accepts = viewModel::canDropInto,
+                    onDropInto = { id, key -> viewModel.dropInto(id, key) },
+                ),
         )
 
     // Held above the list rather than inside a card: a LazyColumn drops the state of any
@@ -139,7 +136,7 @@ fun HomeScreen(
 
     if (pickingPauses) {
         PausePicker(
-            rows = state.rows,
+            sections = state.sections,
             initialSelection = state.pausedIds,
             initialReason = state.pauseReason.orEmpty(),
             onDismiss = { pickingPauses = false },
@@ -167,11 +164,14 @@ fun HomeScreen(
             )
         },
         floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = onAddHabit,
-                icon = { Icon(Icons.Default.Add, contentDescription = null) },
-                text = { Text("Habit") },
-            )
+            // Out of the way during a drag, when the cluster tray may be under it.
+            if (reorder.draggingKey == null) {
+                ExtendedFloatingActionButton(
+                    onClick = onAddHabit,
+                    icon = { Icon(Icons.Default.Add, contentDescription = null) },
+                    text = { Text("Habit") },
+                )
+            }
         },
     ) { padding ->
         if (state.loaded && state.rows.isEmpty()) {
@@ -179,15 +179,29 @@ fun HomeScreen(
             return@Scaffold
         }
 
-        HabitList(
-            state = state,
-            listState = listState,
-            reorder = reorder,
-            celebrating = celebrating,
-            viewModel = viewModel,
-            onOpenHabit = onOpenHabit,
-            modifier = Modifier.padding(padding),
-        )
+        Box(Modifier.padding(padding).fillMaxSize()) {
+            HabitList(
+                state = state,
+                listState = listState,
+                reorder = reorder,
+                zones = zones,
+                celebrating = celebrating,
+                viewModel = viewModel,
+                onOpenHabit = onOpenHabit,
+            )
+            reorder.draggingKey?.let { habitId ->
+                // On the far side of the screen from where the drag began, so the tray never
+                // opens under the finger and a press let go at once drops nothing.
+                val edge = if (reorder.startedLow) Alignment.TopCenter else Alignment.BottomCenter
+                ClusterTray(
+                    state = state,
+                    habitId = habitId,
+                    hovered = reorder.hoveredZone,
+                    zones = zones,
+                    modifier = Modifier.align(edge),
+                )
+            }
+        }
     }
 }
 
@@ -206,7 +220,7 @@ private fun HomeTopBar(
         },
         actions = {
             IconButton(onClick = onOpenBackup) {
-                Icon(Icons.Default.Settings, contentDescription = "Backup")
+                Icon(Icons.Default.Settings, contentDescription = "Settings")
             }
             if (state.rows.isNotEmpty()) {
                 IconButton(onClick = onOpenStats) {
@@ -243,6 +257,7 @@ private fun HabitList(
     state: HomeUiState,
     listState: LazyListState,
     reorder: ReorderState,
+    zones: DropZones,
     celebrating: Set<Long>,
     viewModel: HomeViewModel,
     onOpenHabit: (Long) -> Unit,
@@ -261,16 +276,19 @@ private fun HabitList(
 
         val sections = state.sections
         // A lone "Daily" over a list that is all daily says nothing the cards do not, and
-        // folding away the only group would just empty the screen.
-        val showHeaders = sections.size > 1
+        // folding away the only group would just empty the screen. A lone cluster keeps its
+        // header: it has a name the cards do not say.
+        val showHeaders = sections.size > 1 || sections.any { it.section is ClusterSection }
         sections.forEach { section ->
             if (showHeaders) {
                 item(key = "section-${section.section.key}") {
                     SectionHeader(
                         section = section,
+                        dropHere = reorder.hoveredZone == section.section.key,
                         onToggle = {
                             viewModel.setSectionCollapsed(section.section, !section.collapsed)
                         },
+                        modifier = Modifier.dropZone(zones, section.section.key),
                     )
                 }
             }
@@ -283,263 +301,15 @@ private fun HabitList(
                         onLog = { viewModel.logEvent(row.habit) },
                         onUndo = { viewModel.removeEvent(row.habit) },
                         onOpen = { onOpenHabit(row.habit.id) },
-                        modifier = Modifier.reorderableItem(reorder, row.habit.id),
+                        modifier =
+                            Modifier
+                                .dropZone(zones, section.section.key)
+                                .reorderableItem(reorder, row.habit.id),
                     )
                 }
             }
         }
     }
-}
-
-/**
- * The title over one group, and the switch that folds it away.
- *
- * Says how much in the group is still to do, so that folding it is tidying rather than
- * hiding: a collapsed Daily that still owes two habits says so.
- */
-@Composable
-private fun SectionHeader(
-    section: SectionState,
-    onToggle: () -> Unit,
-) {
-    val turn by animateFloatAsState(if (section.collapsed) -90f else 0f, label = "chevron")
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .clickable(
-                    role = Role.Button,
-                    onClickLabel = if (section.collapsed) "Expand" else "Collapse",
-                    onClick = onToggle,
-                ).semantics {
-                    heading()
-                    stateDescription = if (section.collapsed) "Collapsed" else "Expanded"
-                }.padding(horizontal = 4.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            Icons.Default.ExpandMore,
-            // The row's state description already says which way it is folded.
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.rotate(turn),
-        )
-        Spacer(Modifier.width(6.dp))
-        Text(
-            text = section.section.title,
-            style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.weight(1f),
-        )
-        sectionSummary(section)?.let { summary ->
-            Text(
-                text = summary,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
-}
-
-/** "2 to do today", "all done this week", or null when nothing in the group is a task. */
-internal fun sectionSummary(section: SectionState): String? =
-    when {
-        !section.hasTasks -> null
-        section.remaining == 0 -> "all done ${section.section.period}"
-        else -> "${section.remaining} to do ${section.section.period}"
-    }
-
-/**
- * The picker's habit list: one tickable line each, with whatever it is already paused for.
- *
- * Bounded and scrolled rather than left to grow - past a dozen habits the list would push
- * the message field and the buttons off a short screen.
- */
-@Composable
-private fun PauseHabitList(
-    rows: List<HabitRowState>,
-    selected: Set<Long>,
-    onToggle: (Long, Boolean) -> Unit,
-) {
-    Column(
-        modifier =
-            Modifier
-                .heightIn(max = 240.dp)
-                .verticalScroll(rememberScrollState()),
-    ) {
-        rows.forEach { row ->
-            val checked = row.habit.id in selected
-            Row(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        // One target for the whole line, labelled by the name it already
-                        // shows - a bare checkbox reaches a screen reader as an unnamed
-                        // control.
-                        .toggleable(
-                            value = checked,
-                            role = Role.Checkbox,
-                            onValueChange = { on -> onToggle(row.habit.id, on) },
-                        ).padding(vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Checkbox(checked = checked, onCheckedChange = null)
-                Spacer(Modifier.width(8.dp))
-                Column {
-                    Text(
-                        text = row.habit.name,
-                        style = MaterialTheme.typography.bodyLarge,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    // Its own reason, because one shared field cannot show two answers -
-                    // and without this a habit paused for something else looks like it is
-                    // paused for whatever is in the box.
-                    row.pauseReason?.let { existing ->
-                        Text(
-                            text = existing,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-/** What the picker submits. See [HomeViewModel.applyPauses] for why it is a change set. */
-private data class PauseChange(
-    val paused: Set<Long>,
-    val resumed: Set<Long>,
-    val reason: String?,
-    val reasonEdited: Boolean,
-)
-
-/** A `Set` is not something a `Bundle` holds, so the selection survives rotation as a list. */
-private val selectionSaver =
-    listSaver<Set<Long>, Long>(save = { it.toList() }, restore = { it.toSet() })
-
-/**
- * The pause picker: which habits are suspended, and why.
- *
- * States the whole selection rather than toggling, because "which habits" is the question
- * a break actually has an answer to. A trip pauses the gym and the cooking but not the
- * reading, and the previous all-or-nothing switch made that answer the slowest one
- * available - so it went unused and the misses got eaten instead.
- *
- * The message is one field for the whole selection, not one per habit: it is written once
- * per break ("On vacation", "Injured leg"), and asking for it six times would be asking
- * six times for the same sentence.
- */
-@Composable
-private fun PausePicker(
-    rows: List<HabitRowState>,
-    initialSelection: Set<Long>,
-    initialReason: String,
-    onDismiss: () -> Unit,
-    onApply: (PauseChange) -> Unit,
-) {
-    // Seeded from what is already true, so opening and confirming the dialog unchanged is
-    // a no-op rather than a mass resume.
-    var selected by rememberSaveable(stateSaver = selectionSaver) {
-        mutableStateOf(initialSelection)
-    }
-
-    // What was paused when the dialog opened, held rather than read back off the parameter.
-    // [initialSelection] is live: a habit paused elsewhere while this sits open would show
-    // up as one the user had unticked, and closing the dialog would resume it - which is
-    // the very thing keeping a snapshot is meant to prevent.
-    val opening by rememberSaveable(stateSaver = selectionSaver) {
-        mutableStateOf(initialSelection)
-    }
-    var reason by rememberSaveable { mutableStateOf(initialReason) }
-
-    // Whether the message came from the user or from the prefill. Only the user's own
-    // writing is allowed to overwrite what a habit was already paused with.
-    var reasonEdited by rememberSaveable { mutableStateOf(false) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Pause habits") },
-        text = {
-            Column {
-                Text(
-                    text =
-                        "Paused days carry no judgement: they are not misses and they do " +
-                            "not break a chain.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(12.dp))
-
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = "Habits",
-                        style = MaterialTheme.typography.labelLarge,
-                        modifier = Modifier.weight(1f),
-                    )
-                    val all = selected.size == rows.size
-                    TextButton(
-                        onClick = {
-                            selected =
-                                if (all) {
-                                    emptySet()
-                                } else {
-                                    rows.mapTo(mutableSetOf()) { it.habit.id }
-                                }
-                        },
-                    ) { Text(if (all) "None" else "All") }
-                }
-
-                PauseHabitList(
-                    rows = rows,
-                    selected = selected,
-                    onToggle = { id, on ->
-                        selected = if (on) selected + id else selected - id
-                    },
-                )
-
-                Spacer(Modifier.height(12.dp))
-                HorizontalDivider()
-                Spacer(Modifier.height(12.dp))
-
-                OutlinedTextField(
-                    value = reason,
-                    onValueChange = {
-                        reason = it
-                        reasonEdited = true
-                    },
-                    label = { Text("Why? (optional)") },
-                    placeholder = { Text("On vacation") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    onApply(
-                        PauseChange(
-                            paused = selected,
-                            // What the user unticked, not everything that is no longer
-                            // selected: see HomeViewModel.applyPauses.
-                            resumed = opening - selected,
-                            reason = reason.trim().ifEmpty { null },
-                            reasonEdited = reasonEdited,
-                        ),
-                    )
-                },
-            ) { Text("Done") }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
-        },
-    )
 }
 
 /**

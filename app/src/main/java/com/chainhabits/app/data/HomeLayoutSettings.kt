@@ -7,7 +7,10 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 
 /**
  * Which groups on the home screen the user has folded away.
@@ -33,6 +36,29 @@ interface CollapsedSections {
 private val Context.homeLayoutStore: DataStore<Preferences> by preferencesDataStore(
     name = "home_layout",
 )
+
+/**
+ * Which clusters are unfolded right now.
+ *
+ * In memory on purpose, unlike [CollapsedSections]: clusters start folded every time the app
+ * is opened, so what was unfolded last time is not worth remembering.
+ */
+class OpenClusters {
+    private val keys = MutableStateFlow(emptySet<String>())
+
+    val opened: StateFlow<Set<String>> = keys
+
+    fun setOpen(
+        key: String,
+        open: Boolean,
+    ) {
+        keys.update { if (open) it + key else it - key }
+    }
+
+    fun foldAll() {
+        keys.value = emptySet()
+    }
+}
 
 class HomeLayoutSettings(
     private val context: Context,

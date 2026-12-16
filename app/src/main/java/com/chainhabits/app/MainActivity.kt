@@ -43,6 +43,18 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
+     * Folds the clusters once the app is out of sight, so it always opens on the short list.
+     *
+     * Here rather than in the home screen because the app can be left from any screen, and
+     * on stop rather than on start so that nothing is seen closing. A rotation also stops
+     * the activity, but the user has not gone anywhere.
+     */
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations) (application as HabitApplication).openClusters.foldAll()
+    }
+
+    /**
      * Asks for notification permission once, on the first launch that needs it.
      *
      * Asking on every launch achieved nothing: Android stops showing the dialog after two

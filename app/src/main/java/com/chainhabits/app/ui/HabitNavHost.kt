@@ -13,6 +13,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.chainhabits.app.HabitApplication
+import com.chainhabits.app.ui.clusters.ClustersScreen
 import com.chainhabits.app.ui.detail.DetailScreen
 import com.chainhabits.app.ui.detail.DetailViewModel
 import com.chainhabits.app.ui.edit.EditScreen
@@ -48,8 +49,13 @@ fun HabitNavHost() {
                 backupSettings = app.backupSettings,
                 backupFolder = app.backupFolder,
                 scheduledBackup = app.scheduledBackup,
+                onOpenClusters = { nav.navigate("clusters") },
                 onBack = { nav.popBackStack() },
             )
+        }
+
+        composable("clusters") {
+            ClustersScreen(onBack = { nav.popBackStack() })
         }
 
         composable(

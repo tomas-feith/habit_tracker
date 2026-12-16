@@ -158,4 +158,11 @@ class EditStateTest {
 
         assertTrue(notice.contains("re-scores your whole history"))
     }
+
+    @Test
+    fun `the cluster is the form's to change, and to clear`() {
+        val clustered = stored.copy(clusterId = 4)
+        assertEquals(7L, form.copy(clusterId = 7).toHabitPreserving(clustered).clusterId)
+        assertNull(form.copy(clusterId = null).toHabitPreserving(clustered).clusterId)
+    }
 }

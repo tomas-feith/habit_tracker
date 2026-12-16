@@ -4,6 +4,8 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -18,6 +20,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.chainhabits.app.data.HabitDatabase
 import com.chainhabits.app.data.HabitRepository
 import com.chainhabits.app.domain.Cadence
+import com.chainhabits.app.domain.Cluster
 import com.chainhabits.app.domain.Habit
 import com.chainhabits.app.domain.Polarity
 import com.chainhabits.app.ui.theme.HabitTrackerTheme
@@ -100,6 +103,45 @@ class EditScreenTest {
     private fun noteField() = compose.onAllNodes(hasSetTextAction())[1]
 
     private fun habits() = runBlocking { repository.observeHabits().first() }
+
+    @Test
+    fun aClusterCanBeMadeFromTheFormAndIsSavedWithTheHabit() {
+        show(NEW)
+        nameField().performTextInput("Mop")
+        compose.onNodeWithText("New cluster").performScrollTo().performClick()
+        compose
+            .onNode(hasSetTextAction() and hasText("Name"))
+            .performTextInput("House cleaning")
+        compose.onNodeWithText("Create").performClick()
+        awaitText("House cleaning")
+
+        compose.onNodeWithText("Create habit").performScrollTo().performClick()
+        awaitDone()
+
+        val cluster = runBlocking { repository.clusters.observe().first() }.single()
+        assertEquals("House cleaning", cluster.name)
+        assertEquals(cluster.id, habits().single().clusterId)
+    }
+
+    @Test
+    fun editingAHabitShowsItsClusterAndKeepsIt() {
+        val cluster = runBlocking { repository.clusters.save(Cluster(name = "Learning")) }
+        val id = add("Read")
+        runBlocking { repository.clusters.moveHabit(id, cluster) }
+        show(id)
+        awaitText("Learning")
+        compose.waitUntil(TIMEOUT) {
+            compose
+                .onAllNodes(hasText("Learning") and isSelected())
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
+
+        compose.onNodeWithText("Save").performScrollTo().performClick()
+        awaitDone()
+
+        assertEquals(cluster, habits().single().clusterId)
+    }
 
     @Test
     fun aHabitCannotBeCreatedWithoutAName() {

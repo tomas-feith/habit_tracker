@@ -8,7 +8,9 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.chainhabits.app.HabitApplication
 import com.chainhabits.app.data.CollapsedSections
 import com.chainhabits.app.data.HabitRepository
+import com.chainhabits.app.data.OpenClusters
 import com.chainhabits.app.domain.Cell
+import com.chainhabits.app.domain.Cluster
 import com.chainhabits.app.domain.Habit
 import com.chainhabits.app.domain.HabitEvaluator
 import com.chainhabits.app.domain.HabitStats
@@ -77,11 +79,16 @@ data class HomeUiState(
     val rows: List<HabitRowState> = emptyList(),
     val today: LocalDate = LocalDate.now(),
     val loaded: Boolean = false,
-    /** The groups the user has folded away. */
-    val collapsed: Set<HomeSection> = emptySet(),
+    /** Every cluster in the user's order, including ones with no habit in them. */
+    val clusters: List<Cluster> = emptyList(),
+    /** The Daily and Weekly groups the user has folded away, by key. */
+    val collapsed: Set<String> = emptySet(),
+    /** The clusters the user has unfolded, by key. */
+    val opened: Set<String> = emptySet(),
 ) {
-    /** [rows] split into Daily and Weekly, each in the user's order. */
-    val sections: List<SectionState> get() = groupIntoSections(rows, collapsed)
+    /** [rows] split into clusters, or into Daily and Weekly, each in the user's order. */
+    val sections: List<SectionState>
+        get() = groupIntoSections(rows, clusters, collapsed, opened)
 
     /**
      * Habits one miss away from a broken chain. Drives the never-miss-twice banner.
@@ -115,6 +122,7 @@ data class HomeUiState(
 class HomeViewModel(
     private val repository: HabitRepository,
     private val collapsedSections: CollapsedSections,
+    private val openClusters: OpenClusters,
 ) : ViewModel() {
     /** Bumped on resume so the app rolls over correctly if left open past midnight. */
     private val today = MutableStateFlow(LocalDate.now())
@@ -140,11 +148,12 @@ class HomeViewModel(
                     .map { it to day }
             },
             orderOverride,
-            collapsedSections.collapsed.map { keys ->
-                keys.mapNotNullTo(mutableSetOf()) { HomeSection.fromKey(it) }
-            },
-        ) { (pairs, day), order, collapsed ->
-            buildState(pairs, day, order).copy(collapsed = collapsed)
+            repository.clusters.observe(),
+            collapsedSections.collapsed,
+            openClusters.opened,
+        ) { (pairs, day), order, clusters, collapsed, opened ->
+            buildState(pairs, day, order)
+                .copy(clusters = clusters, collapsed = collapsed, opened = opened)
         }.stateIn(
             viewModelScope,
             SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
@@ -238,8 +247,12 @@ class HomeViewModel(
     fun setSectionCollapsed(
         section: HomeSection,
         collapsed: Boolean,
-    ) = viewModelScope.launch {
-        collapsedSections.setCollapsed(section.key, collapsed)
+    ) {
+        if (section is PeriodSection) {
+            viewModelScope.launch { collapsedSections.setCollapsed(section.key, collapsed) }
+        } else {
+            openClusters.setOpen(section.key, open = !collapsed)
+        }
     }
 
     /**
@@ -254,10 +267,39 @@ class HomeViewModel(
     ): Boolean {
         val rows = uiState.value.rows
         val current = orderOverride.value ?: rows.map { it.habit.id }
-        val sections = rows.associate { it.habit.id to HomeSection.of(it.habit) }
-        val moved = moveWithinSection(current, fromKey, toKey, sections::get) ?: return false
+        val moved = moveWithinSection(current, fromKey, toKey, ::sectionKeyOf) ?: return false
         orderOverride.value = moved
         return true
+    }
+
+    private fun sectionKeyOf(habitId: Long): String? =
+        uiState.value.sections
+            .firstOrNull { section -> section.rows.any { it.habit.id == habitId } }
+            ?.section
+            ?.key
+
+    /**
+     * Whether dropping the habit on the section named [key] would move it.
+     *
+     * Not onto its own section, and never onto Daily or Weekly: which of those a habit is in
+     * follows from its goal, and a drag must not rewrite that.
+     */
+    fun canDropInto(
+        habitId: Long,
+        key: String,
+    ): Boolean =
+        (key == UnclusteredSection.key || ClusterSection.idFrom(key) != null) &&
+            sectionKeyOf(habitId) != key
+
+    /** Moves the habit to the end of the section named [key]. */
+    fun dropInto(
+        habitId: Long,
+        key: String,
+    ) = viewModelScope.launch {
+        // Dropped, along with whatever the card swapped with on its way out. Kept, it would
+        // go on outranking the new position the habit is about to be stored at.
+        orderOverride.value = null
+        repository.clusters.moveHabit(habitId, ClusterSection.idFrom(key))
     }
 
     /** Writes the dragged order to the database once the gesture finishes. */
@@ -276,7 +318,7 @@ class HomeViewModel(
                     val app =
                         this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY]
                             as HabitApplication
-                    HomeViewModel(app.repository, app.homeLayout)
+                    HomeViewModel(app.repository, app.homeLayout, app.openClusters)
                 }
             }
     }

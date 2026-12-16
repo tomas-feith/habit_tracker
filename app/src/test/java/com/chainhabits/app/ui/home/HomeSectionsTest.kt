@@ -1,6 +1,7 @@
 package com.chainhabits.app.ui.home
 
 import com.chainhabits.app.domain.Cadence
+import com.chainhabits.app.domain.Cluster
 import com.chainhabits.app.domain.Habit
 import com.chainhabits.app.domain.HabitEvaluator
 import com.chainhabits.app.domain.HabitStats
@@ -29,6 +30,7 @@ class HomeSectionsTest {
         polarity: Polarity = Polarity.POSITIVE,
         count: Int = 0,
         paused: Boolean = false,
+        cluster: Long? = null,
     ) = HabitRowState(
         habit =
             Habit(
@@ -37,6 +39,7 @@ class HomeSectionsTest {
                 cadence = cadence,
                 polarity = polarity,
                 createdOn = LocalDate.of(2026, 1, 1),
+                clusterId = cluster,
             ),
         cells = emptyList(),
         stats = stats,
@@ -53,9 +56,8 @@ class HomeSectionsTest {
         val sections =
             groupIntoSections(
                 listOf(row(1, Cadence.SpecificDays(setOf(DayOfWeek.MONDAY))), row(2, weekly)),
-                collapsed = emptySet(),
             )
-        assertEquals(listOf(HomeSection.DAILY, HomeSection.WEEKLY), sections.map { it.section })
+        assertEquals(listOf(PeriodSection.DAILY, PeriodSection.WEEKLY), sections.map { it.section })
         assertEquals(listOf(1L), sections[0].rows.map { it.habit.id })
     }
 
@@ -64,22 +66,21 @@ class HomeSectionsTest {
         val sections =
             groupIntoSections(
                 listOf(row(1, weekly), row(2), row(3, weekly), row(4)),
-                collapsed = emptySet(),
             )
-        assertEquals(HomeSection.DAILY, sections[0].section)
+        assertEquals(PeriodSection.DAILY, sections[0].section)
         assertEquals(listOf(2L, 4L), sections[0].rows.map { it.habit.id })
         assertEquals(listOf(1L, 3L), sections[1].rows.map { it.habit.id })
     }
 
     @Test
     fun anEmptySectionIsDropped() {
-        val sections = groupIntoSections(listOf(row(1), row(2)), collapsed = emptySet())
-        assertEquals(listOf(HomeSection.DAILY), sections.map { it.section })
+        val sections = groupIntoSections(listOf(row(1), row(2)))
+        assertEquals(listOf(PeriodSection.DAILY), sections.map { it.section })
     }
 
     @Test
     fun aCollapsedSectionStillCarriesItsRowsForTheSummary() {
-        val sections = groupIntoSections(listOf(row(1), row(2, weekly)), setOf(HomeSection.DAILY))
+        val sections = groupIntoSections(listOf(row(1), row(2, weekly)), collapsed = setOf("daily"))
         assertTrue(sections[0].collapsed)
         assertEquals(1, sections[0].rows.size)
         assertEquals(false, sections[1].collapsed)
@@ -96,19 +97,18 @@ class HomeSectionsTest {
                     // A negative habit with nothing logged is clean, not outstanding.
                     row(4, polarity = Polarity.NEGATIVE),
                 ),
-                collapsed = emptySet(),
             ).single()
-        assertEquals(1, section.remaining)
-        assertEquals("1 to do today", sectionSummary(section))
+        assertEquals(1, section.remainingToday)
+        assertEquals("1 to do today", section.summary)
     }
 
     @Test
     fun aWeeklySectionIsDoneOnlyWhenEachQuotaIsMet() {
-        val partway = groupIntoSections(listOf(row(1, weekly, count = 2)), emptySet()).single()
-        assertEquals("1 to do this week", sectionSummary(partway))
+        val partway = groupIntoSections(listOf(row(1, weekly, count = 2))).single()
+        assertEquals("1 to do this week", partway.summary)
 
-        val met = groupIntoSections(listOf(row(1, weekly, count = 3)), emptySet()).single()
-        assertEquals("all done this week", sectionSummary(met))
+        val met = groupIntoSections(listOf(row(1, weekly, count = 3))).single()
+        assertEquals("all done this week", met.summary)
     }
 
     @Test
@@ -116,9 +116,8 @@ class HomeSectionsTest {
         val section =
             groupIntoSections(
                 listOf(row(1, polarity = Polarity.NEGATIVE), row(2, paused = true)),
-                emptySet(),
             ).single()
-        assertNull(sectionSummary(section))
+        assertNull(section.summary)
     }
 
     @Test
@@ -140,22 +139,82 @@ class HomeSectionsTest {
                 stats = timeline.stats,
                 currentCount = timeline.currentCount,
             )
-        val section = groupIntoSections(listOf(row), emptySet()).single()
-        assertEquals(0, section.remaining)
+        val section = groupIntoSections(listOf(row)).single()
+        assertEquals(0, section.remainingToday)
     }
 
     @Test
     fun theStoredKeysAreStable() {
         // These are persisted: changing one silently expands what the user folded away.
-        assertEquals("daily", HomeSection.DAILY.key)
-        assertEquals("weekly", HomeSection.WEEKLY.key)
-        assertNull(HomeSection.fromKey("monthly"))
+        assertEquals("daily", PeriodSection.DAILY.key)
+        assertEquals("weekly", PeriodSection.WEEKLY.key)
+        assertEquals("other", UnclusteredSection.key)
+        assertNull(ClusterSection.idFrom("daily"))
+        assertNull(ClusterSection.idFrom(UnclusteredSection.key))
+        assertEquals(12L, ClusterSection.idFrom(ClusterSection(Cluster(12, "x")).key))
+    }
+
+    // --- clusters ---
+
+    private val learning = Cluster(id = 5, name = "Learning")
+    private val cleaning = Cluster(id = 2, name = "House cleaning")
+
+    @Test
+    fun clustersReplaceDailyAndWeeklyOnceAHabitIsInOne() {
+        val rows = listOf(row(1), row(2, weekly, cluster = 2), row(3, cluster = 5))
+        val sections = groupIntoSections(rows, listOf(learning, cleaning))
+        assertEquals(
+            listOf(ClusterSection(learning), ClusterSection(cleaning), UnclusteredSection),
+            sections.map { it.section },
+        )
+    }
+
+    @Test
+    fun clustersNobodyIsInLeaveDailyAndWeeklyAlone() {
+        val sections = groupIntoSections(listOf(row(1), row(2, weekly)), listOf(learning))
+        assertEquals(
+            listOf(PeriodSection.DAILY, PeriodSection.WEEKLY),
+            sections.map { it.section },
+        )
+    }
+
+    @Test
+    fun clustersAreFoldedUntilOpened() {
+        val rows = listOf(row(1), row(2, cluster = 2), row(3, cluster = 5))
+        val clusters = listOf(learning, cleaning)
+        assertTrue(groupIntoSections(rows, clusters).all { it.collapsed })
+
+        val opened = groupIntoSections(rows, clusters, opened = setOf("cluster-2", "other"))
+        assertEquals(listOf(true, false, false), opened.map { it.collapsed })
+    }
+
+    @Test
+    fun aMixedClusterCountsTodayAndThisWeekApart() {
+        fun summary(vararg rows: HabitRowState) =
+            groupIntoSections(rows.toList(), listOf(cleaning)).single().summary
+
+        assertEquals(
+            "2 to do today, 1 this week",
+            summary(
+                row(1, cluster = 2),
+                row(2, cluster = 2),
+                row(3, weekly, count = 1, cluster = 2),
+            ),
+        )
+        assertEquals(
+            "1 to do this week",
+            summary(row(1, count = 1, cluster = 2), row(3, weekly, cluster = 2)),
+        )
+        assertEquals(
+            "all done",
+            summary(row(1, count = 1, cluster = 2), row(3, weekly, count = 3, cluster = 2)),
+        )
     }
 
     // --- reordering ---
 
     private val sectionOf =
-        mapOf(1L to HomeSection.DAILY, 2L to HomeSection.WEEKLY, 3L to HomeSection.DAILY)
+        mapOf(1L to "daily", 2L to "weekly", 3L to "daily")
 
     @Test
     fun movingDownWithinASectionLandsAfterTheTarget() {

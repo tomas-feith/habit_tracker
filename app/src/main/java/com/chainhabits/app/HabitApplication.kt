@@ -7,6 +7,7 @@ import com.chainhabits.app.data.BackupSettings
 import com.chainhabits.app.data.HabitDatabase
 import com.chainhabits.app.data.HabitRepository
 import com.chainhabits.app.data.HomeLayoutSettings
+import com.chainhabits.app.data.OpenClusters
 import com.chainhabits.app.data.ScheduledBackup
 import com.chainhabits.app.notify.Reminders
 import com.chainhabits.app.widget.HabitWidget
@@ -23,6 +24,8 @@ class HabitApplication : Application() {
     val backupSettings: BackupSettings by lazy { BackupSettings(this) }
 
     val homeLayout: HomeLayoutSettings by lazy { HomeLayoutSettings(this) }
+
+    val openClusters = OpenClusters()
 
     val backupFolder: BackupFolder by lazy { BackupFolder(this) }
 

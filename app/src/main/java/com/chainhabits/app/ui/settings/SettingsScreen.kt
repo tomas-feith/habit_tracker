@@ -103,6 +103,7 @@ fun SettingsScreen(
     backupSettings: BackupSettings,
     backupFolder: BackupFolder,
     scheduledBackup: ScheduledBackup,
+    onOpenClusters: () -> Unit,
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -147,7 +148,7 @@ fun SettingsScreen(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                title = { Text("Backup") },
+                title = { Text("Settings") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -164,6 +165,7 @@ fun SettingsScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            ClustersLink(onOpenClusters)
             Explanation()
 
             OutlinedButton(
@@ -236,6 +238,20 @@ fun SettingsScreen(
             },
         )
     }
+}
+
+@Composable
+private fun ClustersLink(onOpen: () -> Unit) {
+    Text(
+        "Clusters",
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.onBackground,
+    )
+    OutlinedButton(onClick = onOpen, modifier = Modifier.fillMaxWidth()) {
+        Text("Manage clusters")
+    }
+    Spacer(Modifier.height(12.dp))
 }
 
 @Composable

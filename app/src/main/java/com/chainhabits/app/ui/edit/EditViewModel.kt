@@ -6,14 +6,17 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.chainhabits.app.data.HabitRepository
 import com.chainhabits.app.domain.Cadence
+import com.chainhabits.app.domain.Cluster
 import com.chainhabits.app.domain.GoalHistory
 import com.chainhabits.app.domain.Habit
 import com.chainhabits.app.domain.Polarity
 import com.chainhabits.app.domain.Strictness
 import com.chainhabits.app.notify.Reminders
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.DayOfWeek
@@ -102,10 +105,14 @@ private object DraftKeys {
     const val REMINDER = "draft.reminderMinute"
     const val CREATED_ON = "draft.createdOn"
     const val ID = "draft.id"
+    const val CLUSTER = "draft.cluster"
 }
 
 /** Sentinel for "no reminder", since the handle stores a plain Int. */
 private const val NO_REMINDER = -1
+
+/** The same for "no cluster". Real ids start at 1. */
+private const val NO_CLUSTER = 0L
 
 private fun SavedStateHandle.hasDraft(): Boolean = contains(DraftKeys.NAME)
 
@@ -120,6 +127,7 @@ private fun SavedStateHandle.writeDraft(state: EditUiState) {
     this[DraftKeys.REMINDER] = state.reminderTime?.toSecondOfDay() ?: NO_REMINDER
     this[DraftKeys.CREATED_ON] = state.createdOn.toEpochDay()
     this[DraftKeys.ID] = state.id
+    this[DraftKeys.CLUSTER] = state.clusterId ?: NO_CLUSTER
 }
 
 private fun SavedStateHandle.readDraft(): EditUiState? {
@@ -146,6 +154,7 @@ private fun SavedStateHandle.readDraft(): EditUiState? {
         reminderTime = reminder,
         createdOn =
             get<Long>(DraftKeys.CREATED_ON)?.let(LocalDate::ofEpochDay) ?: default.createdOn,
+        clusterId = get<Long>(DraftKeys.CLUSTER)?.takeIf { it != NO_CLUSTER },
     )
 }
 
@@ -161,6 +170,7 @@ data class EditUiState(
     val target: Int = 3,
     val reminderTime: LocalTime? = null,
     val createdOn: LocalDate = LocalDate.now(),
+    val clusterId: Long? = null,
     val saved: Boolean = false,
 ) {
     val isValid: Boolean get() = name.isNotBlank()
@@ -199,6 +209,7 @@ data class EditUiState(
                 },
             reminderTime = reminderTime,
             createdOn = createdOn,
+            clusterId = clusterId,
         )
 }
 
@@ -229,6 +240,12 @@ class EditViewModel(
      */
     val stored: StateFlow<Habit?> = _stored.asStateFlow()
 
+    /** The clusters to choose from. */
+    val clusters: StateFlow<List<Cluster>> =
+        repository.clusters
+            .observe()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
+
     init {
         // Only fill the form from the database when there is no draft to restore -
         // otherwise returning to a half-edited habit would silently discard the edits.
@@ -256,6 +273,7 @@ class EditViewModel(
                             target = (h.cadence as? Cadence.TimesPerWeek)?.target ?: it.target,
                             reminderTime = h.reminderTime,
                             createdOn = h.createdOn,
+                            clusterId = h.clusterId,
                         )
                     }
                 }
@@ -294,6 +312,20 @@ class EditViewModel(
 
     fun setTarget(v: Int) =
         edit { it.copy(target = v.coerceIn(MIN_WEEKLY_TARGET, MAX_WEEKLY_TARGET)) }
+
+    fun setCluster(id: Long?) = edit { it.copy(clusterId = id) }
+
+    /**
+     * Creates [cluster] and chooses it.
+     *
+     * Stored at once rather than along with the habit. Backing out of the form then leaves
+     * an empty cluster behind, which the home screen does not show; holding it back would
+     * mean a form carrying a cluster that does not exist yet.
+     */
+    fun createCluster(cluster: Cluster) =
+        viewModelScope.launch {
+            setCluster(repository.clusters.save(cluster))
+        }
 
     fun setReminder(v: LocalTime?) = edit { it.copy(reminderTime = v) }
 
@@ -334,4 +366,8 @@ class EditViewModel(
             repository.getHabit(habitId)?.let { repository.deleteHabit(it) }
             _state.update { it.copy(saved = true) }
         }
+
+    private companion object {
+        const val STOP_TIMEOUT_MS = 5_000L
+    }
 }

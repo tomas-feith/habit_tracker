@@ -7,9 +7,10 @@ import com.chainhabits.app.domain.Habit
 import com.chainhabits.app.domain.HabitEvaluator
 import com.chainhabits.app.domain.Pause
 import com.chainhabits.app.domain.Polarity
+import com.chainhabits.app.domain.groupByCluster
 import com.chainhabits.app.domain.headlineFor
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
 import java.time.LocalDate
 
 /**
@@ -127,15 +128,21 @@ data class WidgetRow(
 }
 
 /**
- * Every active habit, evaluated as of [today].
+ * Every active habit, evaluated as of [today], cluster by cluster as on the home screen.
  *
  * The whole entry history is loaded rather than a trailing window: lifetime stats run from
  * `habit.createdOn`, so a windowed query would invent misses for anything older than the
  * window. A personal tracker's entry table stays small enough that this is cheap.
  */
 fun HabitRepository.observeWidgetRows(today: LocalDate): Flow<List<WidgetRow>> =
-    observeHabitData(HabitEvaluator.BEGINNING_OF_TIME).map { data ->
-        data.map { it.habit.toWidgetRow(it.entries, it.pauses, today) }
+    combine(
+        observeHabitData(HabitEvaluator.BEGINNING_OF_TIME),
+        clusters.observe(),
+    ) { data, clusters ->
+        data
+            .groupByCluster(clusters) { it.habit.clusterId }
+            .flatMap { it.members }
+            .map { it.habit.toWidgetRow(it.entries, it.pauses, today) }
     }
 
 private fun Habit.toWidgetRow(

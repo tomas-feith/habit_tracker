@@ -1,6 +1,8 @@
 package com.chainhabits.app.ui.home
 
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.hasContentDescription
@@ -16,13 +18,16 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.chainhabits.app.data.CollapsedSections
 import com.chainhabits.app.data.HabitDatabase
 import com.chainhabits.app.data.HabitRepository
+import com.chainhabits.app.data.OpenClusters
 import com.chainhabits.app.domain.Cadence
+import com.chainhabits.app.domain.Cluster
 import com.chainhabits.app.domain.Habit
 import com.chainhabits.app.domain.Polarity
 import com.chainhabits.app.domain.Strictness
@@ -78,6 +83,7 @@ class HomeScreenTest {
         polarity: Polarity = Polarity.POSITIVE,
         strictness: Strictness = Strictness.STANDARD,
         createdDaysAgo: Long = 30,
+        cluster: Long? = null,
     ): Long =
         runBlocking {
             repository.addHabit(
@@ -87,6 +93,7 @@ class HomeScreenTest {
                     strictness = strictness,
                     cadence = cadence,
                     createdOn = today.minusDays(createdDaysAgo),
+                    clusterId = cluster,
                 ),
             )
         }
@@ -108,11 +115,12 @@ class HomeScreenTest {
     }
 
     private val sections = FakeCollapsedSections()
+    private val openClusters = OpenClusters()
 
     private fun show() {
         // Built outside setContent: constructing a view model inside a composable is a
         // lint error, and it would also be rebuilt on every recomposition.
-        val model = HomeViewModel(repository, sections)
+        val model = HomeViewModel(repository, sections, openClusters)
         compose.setContent {
             HabitTrackerTheme {
                 HomeScreen(
@@ -548,7 +556,143 @@ class HomeScreenTest {
         awaitText("Read")
     }
 
+    // --- clusters ------------------------------------------------------------------
+
+    private fun addCluster(name: String): Long =
+        runBlocking { repository.clusters.save(Cluster(name = name)) }
+
+    private fun gone(text: String) =
+        compose.waitUntil(TIMEOUT) {
+            compose.onAllNodesWithText(text).fetchSemanticsNodes().isEmpty()
+        }
+
+    @Test
+    fun clustersOpenFoldedAndSayWhatIsStillToDo() {
+        val learning = addCluster("Learning")
+        add("Read", cluster = learning)
+        add("Course", cadence = Cadence.TimesPerWeek(2), cluster = learning)
+        add("Walk")
+        show()
+        awaitText("Learning")
+
+        compose.onNodeWithText("Read").assertDoesNotExist()
+        compose.onNodeWithText("1 to do today, 1 this week").assertExists()
+        compose.onNodeWithText("Other").assertExists()
+        compose.onNodeWithText("Daily").assertDoesNotExist()
+
+        compose.onNodeWithText("Learning").performClick()
+        awaitText("Read")
+        // Only the one that was tapped.
+        compose.onNodeWithText("Walk").assertDoesNotExist()
+
+        // What leaving the app does.
+        openClusters.foldAll()
+        gone("Read")
+    }
+
+    @Test
+    fun thePickerPausesAWholeCluster() {
+        val cleaning = addCluster("House cleaning")
+        val mop = add("Mop", cluster = cleaning)
+        val dust = add("Dust", cluster = cleaning)
+        add("Read")
+        show()
+        awaitText("House cleaning")
+
+        compose.onNodeWithContentDescription("Pause habits").performClick()
+        awaitText("Pause habits")
+        pickerRow("House cleaning").performClick()
+        compose.onNodeWithText("Done").performClick()
+
+        compose.waitUntil(TIMEOUT) {
+            runBlocking { db.habitDao().pausedHabitIds() }.toSet() == setOf(mop, dust)
+        }
+    }
+
+    @Test
+    fun draggingAHabitOntoAClusterMovesItThere() {
+        val learning = addCluster("Learning")
+        addCluster("Empty one")
+        add("Spanish", cluster = learning)
+        val read = add("Read")
+        show()
+        awaitText("Other")
+        compose.onNodeWithText("Other").performClick()
+        awaitText("Read")
+
+        dragOnto("Read") { compose.onAllNodesWithText("Learning")[0].fetchSemanticsNode() }
+
+        compose.waitUntil(TIMEOUT) {
+            runBlocking { repository.getHabit(read) }?.clusterId == learning
+        }
+    }
+
+    @Test
+    fun anEmptyClusterCanBeFilledFromTheTray() {
+        // It has no header to drop on, so the tray is the only way in.
+        val empty = addCluster("Empty one")
+        val read = add("Read")
+        show()
+        awaitText("Read")
+        compose.onNodeWithText("Empty one").assertDoesNotExist()
+
+        dragOnto("Read") { compose.onNodeWithText("Empty one").fetchSemanticsNode() }
+
+        compose.waitUntil(TIMEOUT) {
+            runBlocking { repository.getHabit(read) }?.clusterId == empty
+        }
+    }
+
+    @Test
+    fun aLongPressLetGoInPlaceMovesNothing() {
+        addCluster("Empty one")
+        val read = add("Read")
+        show()
+        awaitText("Read")
+
+        compose.onNodeWithText("Read").performTouchInput {
+            down(center)
+            advanceEventTime(LONG_PRESS_MS)
+            up()
+        }
+        compose.waitForIdle()
+
+        assertNull(runBlocking { repository.getHabit(read) }?.clusterId)
+        compose.onNodeWithText("Drop on a cluster to move it").assertDoesNotExist()
+    }
+
+    /**
+     * Holds the card named [name], then carries it to [target].
+     *
+     * The target is looked up only once the drag is under way, because the tray does not
+     * exist before that.
+     */
+    private fun dragOnto(
+        name: String,
+        target: () -> SemanticsNode,
+    ) {
+        val card = compose.onNodeWithText(name)
+        val origin = card.fetchSemanticsNode().boundsInRoot
+        card.performTouchInput {
+            down(center)
+            advanceEventTime(LONG_PRESS_MS)
+            // Past the touch slop, so the drag is recognised.
+            moveBy(Offset(0f, 1f))
+        }
+        compose.waitForIdle()
+        awaitText("Drop on a cluster to move it")
+
+        val step = (target().boundsInRoot.center - origin.center) / DRAG_STEPS.toFloat()
+        repeat(DRAG_STEPS) {
+            card.performTouchInput { moveBy(step) }
+            compose.waitForIdle()
+        }
+        card.performTouchInput { up() }
+    }
+
     private companion object {
+        const val LONG_PRESS_MS = 1_000L
+        const val DRAG_STEPS = 10
         const val TIMEOUT = 5_000L
     }
 }

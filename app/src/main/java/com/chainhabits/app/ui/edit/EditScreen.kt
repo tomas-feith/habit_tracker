@@ -16,7 +16,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -35,7 +37,10 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -44,6 +49,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.chainhabits.app.domain.Polarity
 import com.chainhabits.app.domain.Strictness
+import com.chainhabits.app.ui.clusters.ClusterEditor
+import com.chainhabits.app.ui.components.ClusterBadge
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
@@ -114,7 +121,7 @@ fun EditScreen(
             )
 
             NoteField(state, viewModel)
-
+            ClusterField(state, viewModel)
             KindField(state, viewModel)
             // Read the clock on every recomposition rather than remembering it: the notice
             // names a date, and one cached from when the form opened goes stale at midnight.
@@ -176,6 +183,53 @@ private fun NoteField(
         supportingText = counter,
         modifier = Modifier.fillMaxWidth(),
     )
+}
+
+/** Which cluster the habit sits in, with a way to make one on the spot. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ClusterField(
+    state: EditUiState,
+    viewModel: EditViewModel,
+) {
+    val clusters by viewModel.clusters.collectAsStateWithLifecycle()
+    var creating by rememberSaveable { mutableStateOf(false) }
+
+    Field(title = "Cluster", help = "Groups habits on the home screen. Changes no history.") {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FilterChip(
+                // Also when the chosen one has since been deleted, which is how it will save.
+                selected = clusters.none { it.id == state.clusterId },
+                onClick = { viewModel.setCluster(null) },
+                label = { Text("None") },
+            )
+            clusters.forEach { cluster ->
+                FilterChip(
+                    selected = cluster.id == state.clusterId,
+                    onClick = { viewModel.setCluster(cluster.id) },
+                    label = { Text(cluster.name) },
+                    leadingIcon = { ClusterBadge(cluster, size = 20.dp) },
+                )
+            }
+            AssistChip(
+                onClick = { creating = true },
+                label = { Text("New cluster") },
+                leadingIcon = { Icon(Icons.Default.Add, contentDescription = null) },
+            )
+        }
+    }
+
+    if (creating) {
+        ClusterEditor(
+            initial = null,
+            others = clusters,
+            onDismiss = { creating = false },
+            onSave = {
+                creating = false
+                viewModel.createCluster(it.cluster)
+            },
+        )
+    }
 }
 
 @Composable
