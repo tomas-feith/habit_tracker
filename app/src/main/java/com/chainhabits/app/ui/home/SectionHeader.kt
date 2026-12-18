@@ -130,6 +130,11 @@ private fun ClusterHeader(
                     overflow = TextOverflow.Ellipsis,
                 )
                 section.summary?.let { Summary(it) }
+                // Open, the rows themselves are right below and say the same.
+                val outstanding = section.outstanding
+                if (section.collapsed && outstanding.isNotEmpty()) {
+                    Outstanding(outstanding)
+                }
             }
             Chevron(section.collapsed)
         }
@@ -142,6 +147,19 @@ private fun Summary(text: String) {
         text = text,
         style = MaterialTheme.typography.labelMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+/** The names behind the count, so a folded cluster can be read without opening it. */
+@Composable
+private fun Outstanding(names: List<String>) {
+    Text(
+        text = names.joinToString(", "),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurface,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.padding(top = 2.dp),
     )
 }
 

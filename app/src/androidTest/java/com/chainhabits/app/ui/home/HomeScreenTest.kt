@@ -3,6 +3,7 @@ package com.chainhabits.app.ui.home
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.hasContentDescription
@@ -583,13 +584,18 @@ class HomeScreenTest {
 
         compose.onNodeWithText("Read").assertDoesNotExist()
         compose.onNodeWithText("1 to do today, 1 this week").assertExists()
+        // And by name, today's first.
+        compose.onNodeWithText("Read, Course 0/2").assertExists()
         compose.onNodeWithText("Other").assertExists()
         compose.onNodeWithText("Daily").assertDoesNotExist()
 
         compose.onNodeWithText("Learning").performClick()
         awaitText("Read")
-        // Only the one that was tapped.
-        compose.onNodeWithText("Walk").assertDoesNotExist()
+        // Open, the rows say it, not the tile.
+        compose.onNodeWithText("Read, Course 0/2").assertDoesNotExist()
+        // Only the one that was tapped: "Walk" is still just a name on the folded Other.
+        compose.onAllNodesWithText("Walk").assertCountEquals(1)
+        compose.onNode(hasText("Walk") and hasText("Other")).assertExists()
 
         // What leaving the app does.
         openClusters.foldAll()

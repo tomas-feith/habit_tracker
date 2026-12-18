@@ -211,6 +211,32 @@ class HomeSectionsTest {
         )
     }
 
+    @Test
+    fun outstandingNamesTodaysFirstThenThisWeeksWithProgress() {
+        val section =
+            groupIntoSections(
+                listOf(
+                    row(1, weekly, count = 1, cluster = 2),
+                    row(2, cluster = 2),
+                    row(3, count = 1, cluster = 2),
+                    row(4, weekly, count = 3, cluster = 2),
+                    row(5, paused = true, cluster = 2),
+                    row(6, polarity = Polarity.NEGATIVE, cluster = 2),
+                    row(7, cluster = 2),
+                ),
+                listOf(cleaning),
+            ).single()
+        assertEquals(listOf("h2", "h7", "h1 1/3"), section.outstanding)
+        // The names and the counts must never disagree.
+        assertEquals(section.remainingToday + section.remainingThisWeek, section.outstanding.size)
+    }
+
+    @Test
+    fun nothingIsOutstandingWhenAllIsDone() {
+        val rows = listOf(row(1, count = 1), row(2, weekly, count = 3))
+        assertTrue(groupIntoSections(rows).all { it.outstanding.isEmpty() })
+    }
+
     // --- reordering ---
 
     private val sectionOf =

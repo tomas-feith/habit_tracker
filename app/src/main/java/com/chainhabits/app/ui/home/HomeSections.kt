@@ -80,6 +80,22 @@ data class SectionState(
     val remainingThisWeek: Int get() = tasks.count { it.habit.isWeekly && !it.isSatisfied }
 
     /**
+     * What [remainingToday] and [remainingThisWeek] count, by name: today's first, then this
+     * week's with how far along each is ("Course 1/3"), each in the user's order.
+     *
+     * Today's lead because they are the ones that lapse tonight.
+     */
+    val outstanding: List<String>
+        get() {
+            val (week, today) = tasks.filterNot { it.isSatisfied }.partition { it.habit.isWeekly }
+            return today.map { it.habit.name } +
+                week.map { row ->
+                    row.weeklyTarget?.let { "${row.habit.name} ${row.currentCount}/$it" }
+                        ?: row.habit.name
+                }
+        }
+
+    /**
      * "2 to do today, 1 this week", "all done today", or null when nothing here is a task.
      *
      * The two periods are never added together: "3 to do" would say a habit with until
