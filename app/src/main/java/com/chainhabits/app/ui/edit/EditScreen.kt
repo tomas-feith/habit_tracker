@@ -2,6 +2,7 @@ package com.chainhabits.app.ui.edit
 
 import android.app.TimePickerDialog
 import android.content.Context
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -80,22 +81,51 @@ fun EditScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val stored by viewModel.stored.collectAsStateWithLifecycle()
+    val unsaved by viewModel.hasUnsavedChanges.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    var confirmingDelete by rememberSaveable { mutableStateOf(false) }
+    var confirmingDiscard by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(state.saved) { if (state.saved) onDone() }
+
+    // Only while there is something to lose, so an untouched form keeps the system's own
+    // back animation.
+    BackHandler(enabled = unsaved) { confirmingDiscard = true }
+
+    if (confirmingDelete) {
+        DeleteHabitDialog(
+            // The stored name: the form may hold a half-typed one.
+            name = stored?.name ?: state.name,
+            onDismiss = { confirmingDelete = false },
+            onConfirm = {
+                confirmingDelete = false
+                viewModel.delete(context)
+            },
+        )
+    }
+    if (confirmingDiscard) {
+        DiscardChangesDialog(
+            isNew = viewModel.isNew,
+            onDismiss = { confirmingDiscard = false },
+            onConfirm = {
+                confirmingDiscard = false
+                onDone()
+            },
+        )
+    }
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text(if (viewModel.isNew) "New habit" else "Edit habit") },
                 navigationIcon = {
-                    IconButton(onClick = onDone) {
+                    IconButton(onClick = { if (unsaved) confirmingDiscard = true else onDone() }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                 },
                 actions = {
                     if (!viewModel.isNew) {
-                        IconButton(onClick = { viewModel.delete(context) }) {
+                        IconButton(onClick = { confirmingDelete = true }) {
                             Icon(Icons.Default.Delete, contentDescription = "Delete habit")
                         }
                     }

@@ -337,7 +337,7 @@ private fun NeverMissTwiceBanner(atRisk: List<HabitRowState>) {
             verticalAlignment = Alignment.Top,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Icon(Icons.Outlined.WarningAmber, contentDescription = null, tint = colors.missedOnce)
+            Icon(Icons.Outlined.WarningAmber, contentDescription = null, tint = colors.warningText)
             Column {
                 Text(
                     text = "Never miss twice",
@@ -467,7 +467,7 @@ private fun HeroCount(
                 Text(
                     text = caption.text,
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (caption.isGood) colors.done else colors.missedOnce,
+                    color = if (caption.isGood) colors.done else colors.warningText,
                     fontWeight = FontWeight.Medium,
                     // A pause reason is free text, so this one can be arbitrarily long.
                     maxLines = 1,

@@ -5,6 +5,7 @@ import com.chainhabits.app.domain.Habit
 import com.chainhabits.app.domain.Polarity
 import com.chainhabits.app.domain.Strictness
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -41,6 +42,41 @@ class EditStateTest {
             name = "Read 20 pages",
             createdOn = LocalDate.parse("2026-01-01"),
         )
+
+    @Test
+    fun `an untouched form has nothing to discard`() {
+        val cadences =
+            listOf(
+                Cadence.Daily,
+                Cadence.SpecificDays(setOf(DayOfWeek.TUESDAY)),
+                Cadence.TimesPerWeek(5),
+            )
+        cadences.forEach {
+            // Archived and moved: the form carries neither, and must not call them edits.
+            val habit =
+                stored.copy(
+                    cadence = it,
+                    note = "Fiction counts.",
+                    reminderTime = LocalTime.of(8, 0),
+                    clusterId = 2,
+                    archivedOn = LocalDate.parse("2026-05-01"),
+                )
+            assertFalse(EditUiState.of(habit).differsFrom(habit))
+        }
+        assertFalse(EditUiState().differsFrom(null))
+    }
+
+    @Test
+    fun `an edited form has something to discard until it is put back`() {
+        val opened = EditUiState.of(stored)
+        assertTrue(opened.copy(note = "Fiction counts.").differsFrom(stored))
+        assertTrue(opened.copy(clusterId = 2).differsFrom(stored))
+        assertTrue(EditUiState(name = "Read").differsFrom(null))
+
+        assertFalse(opened.copy(name = "Read ").differsFrom(stored))
+        // Days picked under a cadence that was then switched back are not stored.
+        assertFalse(opened.copy(days = setOf(DayOfWeek.SUNDAY)).differsFrom(stored))
+    }
 
     @Test
     fun `an edit keeps the habit's place in the list`() {

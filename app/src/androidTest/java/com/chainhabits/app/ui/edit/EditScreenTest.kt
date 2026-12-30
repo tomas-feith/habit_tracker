@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Rule
@@ -253,10 +254,51 @@ class EditScreenTest {
         show(id)
         awaitText("Read")
         compose.onNodeWithContentDescription("Delete habit").performClick()
+        compose.onNodeWithText("Delete").performClick()
         awaitDone()
 
         assertNull(runBlocking { repository.getHabit(id) })
         assertEquals(0, runBlocking { db.habitDao().allEntries().size })
+    }
+
+    @Test
+    fun cancellingADeleteKeepsTheHabit() {
+        val id = add("Read")
+        show(id)
+        awaitText("Read")
+        compose.onNodeWithContentDescription("Delete habit").performClick()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.waitForIdle()
+
+        assertFalse(done)
+        assertEquals("Read", habits().single().name)
+    }
+
+    @Test
+    fun leavingAnUntouchedFormAsksNothing() {
+        val id = add("Read")
+        show(id)
+        awaitText("Read")
+        compose.onNodeWithContentDescription("Back").performClick()
+        awaitDone()
+    }
+
+    @Test
+    fun leavingAnEditedFormAsksFirst() {
+        val id = add("Read")
+        show(id)
+        awaitText("Read")
+        nameField().performTextInput("!")
+        compose.onNodeWithContentDescription("Back").performClick()
+
+        compose.onNodeWithText("Keep editing").performClick()
+        compose.waitForIdle()
+        assertFalse(done)
+
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithText("Discard").performClick()
+        awaitDone()
+        assertEquals("Read", habits().single().name)
     }
 
     @Test

@@ -26,6 +26,8 @@ internal object WidgetColors {
     val done = ColorProvider(day = LightMosaicColors.done, night = DarkMosaicColors.done)
     val missedOnce =
         ColorProvider(day = LightMosaicColors.missedOnce, night = DarkMosaicColors.missedOnce)
+    val warningText =
+        ColorProvider(day = LightMosaicColors.warningText, night = DarkMosaicColors.warningText)
     val broken = ColorProvider(day = LightMosaicColors.broken, night = DarkMosaicColors.broken)
     val tileEmpty =
         ColorProvider(day = LightMosaicColors.notScheduled, night = DarkMosaicColors.notScheduled)

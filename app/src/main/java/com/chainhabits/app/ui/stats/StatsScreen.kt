@@ -513,7 +513,7 @@ private fun TrendLine(
     Text(
         text,
         style = MaterialTheme.typography.labelMedium,
-        color = if (good) MosaicTheme.colors.done else MosaicTheme.colors.missedOnce,
+        color = if (good) MosaicTheme.colors.done else MosaicTheme.colors.warningText,
     )
 }
 

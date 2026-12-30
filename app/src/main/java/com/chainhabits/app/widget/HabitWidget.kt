@@ -125,7 +125,7 @@ class HabitWidget : GlanceAppWidget() {
                     text = "$atRisk at risk",
                     style =
                         TextStyle(
-                            color = WidgetColors.missedOnce,
+                            color = WidgetColors.warningText,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium,
                         ),
@@ -240,7 +240,7 @@ class HabitWidget : GlanceAppWidget() {
                     text = "!",
                     style =
                         TextStyle(
-                            color = WidgetColors.missedOnce,
+                            color = WidgetColors.warningText,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
                         ),

@@ -46,6 +46,8 @@ data class MosaicColors(
     val doneSoft: Color,
     /** One miss, still recoverable. Deliberately quiet - this is noise, not failure. */
     val missedOnce: Color,
+    /** [missedOnce] for words and icons, dark enough to read where the cell colour is not. */
+    val warningText: Color,
     /** The chain is broken: a second consecutive miss, or any miss on a strict habit. */
     val broken: Color,
     /** Habit wasn't scheduled this day (e.g. a weekly habit's off days). */
@@ -61,6 +63,7 @@ val LightMosaicColors =
         done = Green40,
         doneSoft = Color(0xFF2E9970),
         missedOnce = Sand60,
+        warningText = Sand40,
         broken = Color(0xFFC0533C),
         notScheduled = Color(0xFFDDD9D1),
         todayOutline = Color(0xFF8C918B),
@@ -72,6 +75,7 @@ val DarkMosaicColors =
         done = Color(0xFF57C79B),
         doneSoft = Color(0xFF3FA47D),
         missedOnce = Color(0xFFB99A4E),
+        warningText = Color(0xFFB99A4E),
         broken = Color(0xFFE0705A),
         notScheduled = Color(0xFF32362F),
         todayOutline = Color(0xFF767C74),

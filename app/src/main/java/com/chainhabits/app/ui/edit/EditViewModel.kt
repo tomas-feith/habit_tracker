@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -211,6 +212,43 @@ data class EditUiState(
             createdOn = createdOn,
             clusterId = clusterId,
         )
+
+    /**
+     * Whether leaving now would lose something: true when saving would store a different
+     * habit from [original], or from a blank form when creating.
+     *
+     * Compares what would be stored rather than the raw fields, so a change that was put
+     * back, or a trailing space, does not ask the user about nothing.
+     */
+    fun differsFrom(original: Habit?): Boolean {
+        val untouched = original?.let(::of) ?: EditUiState(id = id, createdOn = createdOn)
+        return toHabit() != untouched.toHabit()
+    }
+
+    companion object {
+        /** The form as it opens on [habit]. */
+        fun of(habit: Habit): EditUiState {
+            val default = EditUiState()
+            return EditUiState(
+                id = habit.id,
+                name = habit.name,
+                note = habit.note.orEmpty(),
+                polarity = habit.polarity,
+                strictness = habit.strictness,
+                cadenceChoice =
+                    when (habit.cadence) {
+                        is Cadence.Daily -> CadenceChoice.DAILY
+                        is Cadence.SpecificDays -> CadenceChoice.SPECIFIC_DAYS
+                        is Cadence.TimesPerWeek -> CadenceChoice.TIMES_PER_WEEK
+                    },
+                days = (habit.cadence as? Cadence.SpecificDays)?.days ?: default.days,
+                target = (habit.cadence as? Cadence.TimesPerWeek)?.target ?: default.target,
+                reminderTime = habit.reminderTime,
+                createdOn = habit.createdOn,
+                clusterId = habit.clusterId,
+            )
+        }
+    }
 }
 
 /**
@@ -240,6 +278,15 @@ class EditViewModel(
      */
     val stored: StateFlow<Habit?> = _stored.asStateFlow()
 
+    /**
+     * Whether the form holds edits that leaving would discard. False until an existing
+     * habit has loaded, since before that there is nothing to compare with.
+     */
+    val hasUnsavedChanges: StateFlow<Boolean> =
+        combine(_state, _stored) { form, original ->
+            (isNew || original != null) && form.differsFrom(original)
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
     /** The clusters to choose from. */
     val clusters: StateFlow<List<Cluster>> =
         repository.clusters
@@ -255,28 +302,7 @@ class EditViewModel(
                 val habit = repository.getHabit(habitId)
                 _stored.value = habit
                 if (restoredDraft) return@launch
-                habit?.let { h ->
-                    edit {
-                        EditUiState(
-                            id = h.id,
-                            name = h.name,
-                            note = h.note.orEmpty(),
-                            polarity = h.polarity,
-                            strictness = h.strictness,
-                            cadenceChoice =
-                                when (h.cadence) {
-                                    is Cadence.Daily -> CadenceChoice.DAILY
-                                    is Cadence.SpecificDays -> CadenceChoice.SPECIFIC_DAYS
-                                    is Cadence.TimesPerWeek -> CadenceChoice.TIMES_PER_WEEK
-                                },
-                            days = (h.cadence as? Cadence.SpecificDays)?.days ?: it.days,
-                            target = (h.cadence as? Cadence.TimesPerWeek)?.target ?: it.target,
-                            reminderTime = h.reminderTime,
-                            createdOn = h.createdOn,
-                            clusterId = h.clusterId,
-                        )
-                    }
-                }
+                habit?.let { h -> edit { EditUiState.of(h) } }
             }
         }
     }
