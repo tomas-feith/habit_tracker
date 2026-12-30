@@ -29,11 +29,8 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.PauseCircleOutline
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -82,6 +79,9 @@ import com.chainhabits.app.ui.components.ZoneDrops
 import com.chainhabits.app.ui.components.dropZone
 import com.chainhabits.app.ui.components.rememberReorderState
 import com.chainhabits.app.ui.components.reorderableItem
+import com.chainhabits.app.ui.icons.BarChart
+import com.chainhabits.app.ui.icons.PauseCircleOutline
+import com.chainhabits.app.ui.icons.WarningAmber
 import com.chainhabits.app.ui.theme.MosaicTheme
 import kotlinx.coroutines.delay
 import java.time.format.DateTimeFormatter

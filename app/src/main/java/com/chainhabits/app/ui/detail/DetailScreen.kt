@@ -21,9 +21,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.PauseCircleOutline
-import androidx.compose.material.icons.filled.PlayCircleOutline
-import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -61,6 +58,9 @@ import com.chainhabits.app.domain.Strictness
 import com.chainhabits.app.ui.components.MosaicLegend
 import com.chainhabits.app.ui.components.MosaicStrip
 import com.chainhabits.app.ui.components.YearMosaic
+import com.chainhabits.app.ui.icons.PauseCircleOutline
+import com.chainhabits.app.ui.icons.PlayCircleOutline
+import com.chainhabits.app.ui.icons.Remove
 import com.chainhabits.app.ui.theme.MosaicTheme
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter

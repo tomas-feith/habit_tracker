@@ -5,19 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Label
-import androidx.compose.material.icons.filled.AttachMoney
-import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FitnessCenter
-import androidx.compose.material.icons.filled.Group
-import androidx.compose.material.icons.filled.Inbox
-import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.Restaurant
-import androidx.compose.material.icons.filled.School
-import androidx.compose.material.icons.filled.SelfImprovement
-import androidx.compose.material.icons.filled.Shower
-import androidx.compose.material.icons.filled.Work
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -31,6 +19,18 @@ import androidx.compose.ui.unit.dp
 import com.chainhabits.app.domain.Cluster
 import com.chainhabits.app.domain.ClusterColor
 import com.chainhabits.app.domain.ClusterIcon
+import com.chainhabits.app.ui.icons.AttachMoney
+import com.chainhabits.app.ui.icons.CleaningServices
+import com.chainhabits.app.ui.icons.FitnessCenter
+import com.chainhabits.app.ui.icons.Group
+import com.chainhabits.app.ui.icons.Inbox
+import com.chainhabits.app.ui.icons.Label
+import com.chainhabits.app.ui.icons.Palette
+import com.chainhabits.app.ui.icons.Restaurant
+import com.chainhabits.app.ui.icons.School
+import com.chainhabits.app.ui.icons.SelfImprovement
+import com.chainhabits.app.ui.icons.Shower
+import com.chainhabits.app.ui.icons.Work
 
 val ClusterIcon.vector: ImageVector
     get() =

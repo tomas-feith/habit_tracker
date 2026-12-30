@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -36,6 +35,7 @@ import com.chainhabits.app.domain.Cluster
 import com.chainhabits.app.ui.components.ClusterBadge
 import com.chainhabits.app.ui.components.DropZones
 import com.chainhabits.app.ui.components.dropZone
+import com.chainhabits.app.ui.icons.ExpandMore
 
 private val TRAY_CLEARANCE = 56.dp
 
